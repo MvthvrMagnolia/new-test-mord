@@ -14,7 +14,7 @@
   /* Logo assets copied from the Phillips Consulting system. */
   var LOGO = {
     wordmark: { ink: "/_blob/c2e0f0fc86c6e8ee4d580c730c955162", white: "/_blob/16832f718962a85941c9fdcb8a70a537" },
-    identifier: { ink: "/_blob/c7702d6785e4291a2923c668d54963d0", white: "/_blob/ee988ab93470f56817411b1de387a499" }
+    identifier: { ink: "pcl-ink.svg", white: "pcl-white.svg" }
   };
 
   /* ── Icons: 24px grid, 1.5px stroke, square caps and mitred joins to match the brand's squareness. ── */

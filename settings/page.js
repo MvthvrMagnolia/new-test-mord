@@ -1,4 +1,4 @@
-/* Settings page, decluttered, built from pclOne components (window.PclOne). */
+/* Settings page built from pclOne components (window.PclOne). */
 (function () {
   var X = window.PclOne, h = React.createElement, useState = React.useState;
 
@@ -6,13 +6,18 @@
   function load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
   function store(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) { /* storage blocked */ } }
 
+  function Item(p) {
+    return h('section', { className: 'st-item' },
+      h('div', null, h('h2', null, p.title), h('p', null, p.description)),
+      h('div', { className: 'st-ctl' }, p.children));
+  }
+
   function Password() {
     var o = useState(false), open = o[0], setOpen = o[1];
     var f = useState({ cur: '', next: '', confirm: '' }), v = f[0], setV = f[1];
     var e = useState({}), errs = e[0], setErrs = e[1];
-    var s = useState(false), show = s[0], setShow = s[1];
     var set = function (k) { return function (ev) { var x = ev.target.value; setV(function (p) { var n = Object.assign({}, p); n[k] = x; return n; }); }; };
-    function reset() { setV({ cur: '', next: '', confirm: '' }); setErrs({}); setShow(false); setOpen(false); }
+    function close() { setV({ cur: '', next: '', confirm: '' }); setErrs({}); setOpen(false); }
     function submit(ev) {
       ev.preventDefault();
       var bad = {};
@@ -21,34 +26,30 @@
       else if (v.confirm !== v.next) bad.confirm = 'The passwords do not match.';
       setErrs(bad);
       if (Object.keys(bad).length) return;
-      reset();
+      close();
       X.toast.success('Password updated');
     }
-    var type = show ? 'text' : 'password';
-    return h('section', { className: 'st-block' },
-      h('div', { className: 'st-row' },
-        h(X.SectionHeader, { title: 'Password.', description: 'Last changed 3 months ago.' }),
-        !open && h(X.Button, { variant: 'secondary', onClick: function () { setOpen(true); } }, 'Change password')),
-      open && h('form', { className: 'st-form', onSubmit: submit, noValidate: true },
-        h(X.TextField, { label: 'Current password', type: type, value: v.cur, onChange: set('cur'), error: errs.cur, autoComplete: 'current-password' }),
-        h(X.TextField, { label: 'New password', type: type, value: v.next, onChange: set('next'), error: errs.next, hint: errs.next ? null : 'At least 8 characters, with a letter and a number', autoComplete: 'new-password' }),
-        h(X.TextField, { label: 'Confirm new password', type: type, value: v.confirm, onChange: set('confirm'), error: errs.confirm, autoComplete: 'new-password' }),
-        h(X.Checkbox, { label: 'Show passwords', checked: show, onChange: function (x) { setShow(typeof x === 'boolean' ? x : x.target.checked); } }),
-        h('div', { className: 'st-actions' },
-          h(X.Button, { type: 'submit' }, 'Update password'),
-          h(X.Button, { type: 'button', variant: 'ghost', onClick: reset }, 'Cancel'))));
+    return h(Item, { title: 'Password.', description: open ? 'At least 8 characters, with a letter and a number.' : 'Last changed 12 Aug 2026.' },
+      !open
+        ? h(X.Button, { variant: 'secondary', onClick: function () { setOpen(true); } }, 'Change password')
+        : h('form', { className: 'st-ctl', onSubmit: submit, noValidate: true },
+            h(X.TextField, { label: 'Current password', type: 'password', value: v.cur, onChange: set('cur'), error: errs.cur, autoComplete: 'current-password', autoFocus: true }),
+            h(X.TextField, { label: 'New password', type: 'password', value: v.next, onChange: set('next'), error: errs.next, autoComplete: 'new-password' }),
+            h(X.TextField, { label: 'Confirm new password', type: 'password', value: v.confirm, onChange: set('confirm'), error: errs.confirm, autoComplete: 'new-password' }),
+            h('div', { className: 'st-actions' },
+              h(X.Button, { type: 'submit' }, 'Update password'),
+              h(X.Button, { type: 'button', variant: 'ghost', onClick: close }, 'Cancel'))));
   }
 
   function Notifications() {
     var s = useState(function () { return load().notify || 'grouped'; }), mode = s[0], setMode = s[1];
-    return h('section', { className: 'st-block' },
-      h(X.SectionHeader, { title: 'Notifications.', description: 'How KPI and appraisal updates reach you, in the app and by email.' }),
-      h(X.RadioGroup, { value: mode, onChange: function (m) { setMode(m); store({ notify: m }); X.toast.success('Notifications saved'); },
+    return h(Item, { title: 'Notifications.', description: 'How KPI and appraisal updates reach you, in the app and by email.' },
+      h(X.RadioGroup, { value: mode, onChange: function (m) { setMode(m); store({ notify: m }); X.toast.success('Notifications updated'); },
         options: [
-          { value: 'grouped', label: 'Grouped (firm default)', description: 'One notice when a whole step is complete' },
+          { value: 'grouped', label: 'Grouped', description: 'One notice when a whole step is complete (firm default)' },
           { value: 'each', label: 'Each update', description: 'A notice every time a KPI or appraisal moves' }
         ] }),
-      h('p', { className: 'st-muted' }, 'Anything you need to act on, like a KPI sent back, always arrives straight away.'));
+      h('p', { className: 'st-note' }, 'Anything you need to act on always arrives straight away.'));
   }
 
   function App() {
@@ -63,7 +64,7 @@
       h('main', { className: 'st-main' },
         h('div', { className: 'st-mobile-logo' }, h(X.Logo, { variant: 'product', height: 24 })),
         h(X.SectionHeader, { size: 'lg', as: 'h1', title: 'Settings.', description: 'Manage your account.' }),
-        h(Password), h(Notifications)),
+        h('div', { className: 'st-list' }, h(Password), h(Notifications))),
       h(X.Toaster, null));
   }
 
