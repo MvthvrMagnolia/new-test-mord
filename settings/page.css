@@ -5,7 +5,7 @@ body { background: var(--bg); }
 .st-side > .pc-side { height: 100%; }
 .st-main { flex: 1; min-width: 0; max-width: 960px; padding: var(--space-10); display: flex; flex-direction: column; gap: var(--space-8); }
 .st-mobile-logo { display: none; }
-.st-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-6); }
+.st-cards { display: grid; grid-template-columns: 1fr; gap: var(--space-4); max-width: 640px; }
 .st-cards > .pc-card { text-align: left; width: 100%; }
 .st-open { display: inline-flex; align-items: center; gap: var(--space-2); font: 500 14px/20px var(--font-display); color: var(--ink); }
 .st-form { display: flex; flex-direction: column; gap: var(--space-4); max-width: 420px; }
