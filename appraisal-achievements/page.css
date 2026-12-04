@@ -1,0 +1,26 @@
+/* Page layout only. Every colour, size and font comes from pclone-tokens.css and pclone-bundle.css. */
+body { background: var(--bg); }
+.oka-shell { display: flex; min-height: 100vh; }
+.oka-side { flex: none; position: sticky; top: 0; height: 100vh; }
+.oka-side > .pc-side { height: 100%; }
+.oka-main { flex: 1; min-width: 0; max-width: var(--content-max); padding: var(--space-10); display: flex; flex-direction: column; gap: var(--space-8); }
+.oka-mobile-logo { display: none; }
+.oka-section { display: flex; flex-direction: column; gap: var(--space-6); }
+.oka-kpis { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.oka-groups { display: flex; flex-direction: column; gap: var(--space-8); }
+.oka-group { display: flex; flex-direction: column; gap: var(--space-3); }
+.oka-group-head { display: flex; align-items: center; gap: var(--space-3); }
+.oka-table { overflow-x: auto; }
+.oka-lines { white-space: pre-line; min-width: 240px; }
+.oka-file { display: inline-flex; align-items: center; gap: var(--space-2); }
+.oka-muted { color: var(--ink-muted); font-size: 14px; line-height: 20px; }
+.oka-form { display: flex; flex-direction: column; gap: var(--space-4); margin-top: var(--space-4); max-width: 720px; }
+.oka-pair { display: grid; gap: var(--space-4); grid-template-columns: 1fr 1fr; }
+.oka-evidence { display: flex; flex-direction: column; gap: var(--space-2); }
+.oka-label { font: 500 14px/20px var(--font-display); color: var(--ink); }
+@media (max-width: 767px) {
+  .oka-side { display: none; }
+  .oka-main { padding: var(--space-6) 16px; gap: var(--space-6); }
+  .oka-mobile-logo { display: block; }
+  .oka-pair { grid-template-columns: 1fr; }
+}
