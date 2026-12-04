@@ -615,6 +615,40 @@
       <div class="hero-stats"><div><b>3</b><span>Goals carried in</span></div><div><b>${goalsOf('e1').reduce((n, g) => n + g.evidence.length, 0)}</b><span>Evidence items</span></div><div><b>${S.checkins.filter(c => c.completed).length}</b><span>Check-ins held</span></div></div></section>
       <div style="margin-top:32px">${phases()}</div>`;
 
+  /* Other key achievements: sections and columns taken from the firm's appraisal form. */
+  const ACH = {
+    delivery: { name: 'Delivery', fields: ['project', 'duration', 'role', 'contribution', 'objectives'] },
+    people: { name: 'Business & People Management', fields: ['area', 'contribution'] },
+    knowledge: { name: 'Knowledge Development and Innovation', fields: ['contribution'] },
+    client: { name: 'Client Development (revenue generation on/off project)', fields: ['project', 'duration', 'role', 'contribution', 'sales', 'sellon'] },
+  };
+  const ACH_FIELDS = { project: 'Client / project', duration: 'Duration', role: 'Role', area: 'Role', contribution: 'Contribution / key achievements', objectives: 'Achievement of objectives', sales: 'Sales (direct / indirect)', sellon: 'Extend / sell-on' };
+  const ACH_AREAS = ['Self Development', 'Colleagues Development', 'Talent Recruitment', 'Business Management'];
+  function achCard(ap, canAdd) {
+    const list = ap.other || [];
+    const item = a => `<div class="need"><div class="need-top"><div><div class="badge-row">${badge(ACH[a.cat].name, 'dark')}</div>
+        <div class="t" style="margin-top:8px">${esc(a.project || a.area || 'Contribution')}</div></div>
+        ${canAdd ? `<button class="btn sm ghost" data-act="removeAch" data-id="${a.id}" aria-label="Remove">${ic('x', 'sm')}</button>` : ''}</div>
+      <dl class="specs" style="margin-top:16px">${ACH[a.cat].fields.filter(f => !['project', 'area'].includes(f)).map(f => `<div><dt>${ACH_FIELDS[f]}</dt><dd style="white-space:pre-line">${esc(a[f]) || '—'}</dd></div>`).join('')}</dl>
+      <p style="margin:12px 0 0;font-size:14px">${a.evidence ? `${ic('file', 'sm')} ${esc(a.evidence)}` : '<span class="muted">No evidence attached</span>'}</p></div>`;
+    const fld = (f, inner) => `<div class="ach-f" data-f="${f}">${inner}</div>`;
+    const form = `<form class="card" data-form="addAch" style="background:var(--surface-subtle)"><h3>Add an achievement.</h3>
+        <label class="field" style="margin-top:16px"><span>Section</span><small>Choose the area of the appraisal form this speaks to.</small>
+          <select name="cat" id="ach-cat"><option value="" selected disabled>Select a section</option>${Object.entries(ACH).map(([k, v]) => `<option value="${k}">${esc(v.name)}</option>`).join('')}</select></label>
+        <div id="ach-fields" hidden>
+          <div class="field-row">${fld('project', `<label class="field"><span>Client / project</span><input name="project"></label>`)}${fld('duration', `<label class="field"><span>Duration</span><input name="duration" placeholder="e.g. 2 months"></label>`)}</div>
+          ${fld('role', `<label class="field"><span>Role</span><input name="role" placeholder="e.g. Project Director, Proposal Lead"></label>`)}
+          ${fld('area', `<label class="field"><span>Role</span><select name="area">${ACH_AREAS.map(a => `<option>${a}</option>`).join('')}</select></label>`)}
+          ${fld('contribution', `<label class="field"><span>Contribution / key achievements</span><textarea name="contribution" style="min-height:120px" placeholder="One achievement per line"></textarea></label>`)}
+          ${fld('objectives', `<label class="field"><span>Achievement of objectives</span><input name="objectives" placeholder="e.g. Met objectives successfully"></label>`)}
+          <div class="field-row">${fld('sales', `<label class="field"><span>Sales (direct / indirect)</span><input name="sales" placeholder="e.g. ₦38m direct"></label>`)}${fld('sellon', `<label class="field"><span>Extend / sell-on</span><input name="sellon"></label>`)}</div>
+          <div class="field"><span>Evidence</span><div class="btn-row" style="align-items:center"><label class="btn">${ic('file', 'sm')}Attach evidence<input type="file" name="evidence" id="ach-file" hidden></label><span id="ach-file-name" class="muted" style="font-size:14px">No file chosen</span></div></div>
+          <p id="ach-err" role="alert" style="color:var(--danger);font-size:14px;margin:0 0 12px"></p>
+          <button class="btn primary">Add achievement</button></div></form>`;
+    return `<section class="section"><div class="head-row" style="margin-bottom:20px"><div><h2>Other key achievements.</h2><p class="lede">Other major contributions or work done within the firm, outside the KPIs above.</p></div>${list.length ? `<span class="muted" style="font-size:14px">${list.length} added</span>` : ''}</div>
+      ${list.length ? list.map(item).join('') : `<div class="empty" style="margin-bottom:16px">${canAdd ? 'Nothing added yet. Choose a section below to add one.' : 'No other achievements added.'}</div>`}
+      ${canAdd ? form : ''}</section>`;
+  }
   function viewAppraisal(emp) {
     if (emp !== 'e1') return denied('Only Funke Ajayi\'s appraisal is live in this prototype.');
     if (!review()) return `${crumbs([['#/home', 'Home'], [null, 'Appraisal']])}<h1 style="margin-bottom:24px">Appraisal.</h1>` + closedPhase('Your appraisal opens when People Operations closes monitoring. Your goals, evidence and check-ins go with it.');
@@ -668,6 +702,7 @@
       <div style="margin-top:32px">${stepper}</div>
       <div class="alert">${ic('lock')}<div><b>Monitoring record attached.</b> Each KPI shows its status and evidence when monitoring closed on ${fmt(snap.date)}, plus the Q3 snapshot. Use it as evidence; it does not set the rating.</div><button class="btn sm" data-act="viewSnapshot" data-id="${snap.id}">Final record</button></div>
       <section style="margin-top:8px"><div class="head-row" style="margin-bottom:20px"><h2>Section II · Performance targets.</h2><span class="muted" style="font-size:14px">1 ${LABELS[1]} · 3 ${LABELS[3]} · 5 ${LABELS[5]}</span></div>${kpis}</section>
+      ${achCard(ap, is('employee') && ap.stage === 'self')}
       ${editing ? `<div class="sticky-foot"><div><span class="overline">Your weighted score</span><div style="font:600 22px/30px var(--display)" class="num">${mine ? mine.toFixed(2) + ' · ' + band(mine) : 'Rate each KPI'}</div></div>
           <button class="btn primary" data-act="submitAppraisal" ${allRated ? '' : 'disabled'}>${myRole === 'self' ? 'Submit self-rating' : myRole === 'lineManager' ? 'Submit to Pillar Lead' : 'Finalise appraisal'}</button></div>`
         : ap.stage === 'complete' ? `<div class="alert success">${ic('check')}<div><b>Appraisal complete. Final score ${finalScore.toFixed(2)}, ${band(finalScore)}.</b> The rating was set by reviewers; monitoring only informed it.</div></div>`
@@ -1183,6 +1218,10 @@
       commit(next === 'complete' ? 'Appraisal finalised' : 'Submitted', next === 'complete' ? 'Funke and Tari have been notified.' : `Now ${STAGE[next].toLowerCase()}.`);
       window.scrollTo(0, 0);
     },
+    removeAch(d) {
+      const ap = S.appraisals.e1; ap.other = (ap.other || []).filter(a => a.id !== d.id);
+      log('Removed an other key achievement from the appraisal'); commit('Achievement removed');
+    },
     tickReview(d) {
       const t = S.tracked.find(x => x.id === d.id), p = Number(d.p), per = periods(t)[p];
       t.reviewLog = reviewLog(t);
@@ -1427,6 +1466,18 @@
       log(`HR decision on ${P(emp).name}'s development plan: ${dec}`);
       ui.modal = null; renderModal(); commit('Decision recorded', `Status is now ${x.status}.`);
     },
+    addAch(fd) {
+      const cat = fd.get('cat'), err = m => { document.getElementById('ach-err').textContent = m; };
+      if (!cat) return err('Choose a section.');
+      const a = { id: uid('oa'), cat, date: S.today };
+      ACH[cat].fields.forEach(k => { a[k] = String(fd.get(k) || '').trim(); });
+      const file = fd.get('evidence'); a.evidence = file && file.name ? file.name : '';
+      if (!a.contribution) return err('Add the contribution or key achievements.');
+      if (ACH[cat].fields.includes('project') && !a.project) return err('Add the client or project.');
+      const ap = S.appraisals.e1; (ap.other = ap.other || []).push(a);
+      log(`Added an other key achievement (${ACH[cat].name})`);
+      commit('Achievement added', ACH[cat].name);
+    },
     setDuration(fd, f) {
       const t = S.tracked.find(x => x.id === f.dataset.id), dur = Number(fd.get('duration'));
       if ((CADENCE[t.cadence].months || 0) > dur) { document.getElementById('dur-err').textContent = `A ${t.cadence.toLowerCase()} cadence needs at least ${monthsTxt(CADENCE[t.cadence].months)}.`; return; }
@@ -1587,6 +1638,13 @@
     if (t.id === 'f-pillar') { ui.idpFilter.pillar = t.value; render(); return; }
     if (t.id === 'f-status') { ui.idpFilter.status = t.value; render(); return; }
     if (t.id === 'f-need') { ui.needFilter = t.value; render(); return; }
+    if (t.id === 'ach-cat') {
+      const keep = ACH[t.value].fields;
+      document.getElementById('ach-fields').hidden = false;
+      document.querySelectorAll('.ach-f').forEach(el => { const on = keep.includes(el.dataset.f); el.hidden = !on; el.querySelectorAll('input,select,textarea').forEach(i => { i.disabled = !on; }); });
+      return;
+    }
+    if (t.id === 'ach-file') { document.getElementById('ach-file-name').textContent = t.files[0] ? t.files[0].name : 'No file chosen'; return; }
     if (t.name === 'duration' && t.closest('form[data-form="setDuration"]')) {
       const tr = S.tracked.find(x => x.id === t.closest('form').dataset.id), n = reviewsNeeded(t.value, tr.cadence);
       document.getElementById('dur-reviews').textContent = CADENCE[tr.cadence].months > Number(t.value) ? `A ${tr.cadence.toLowerCase()} cadence needs a longer duration.` : `That is ${n} ${tr.cadence.toLowerCase()} review${n === 1 ? '' : 's'} for ${first(tr.emp)} to tick.`;

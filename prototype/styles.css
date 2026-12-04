@@ -333,3 +333,6 @@ a.need-link:hover { background: var(--state-hover); }
 details > summary { list-style: none; }
 details > summary::-webkit-details-marker { display: none; }
 .field > .seg { justify-self: start; }
+
+.ach-f[hidden] { display: none; }
+.field-row > .ach-f { min-width: 0; }
