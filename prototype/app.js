@@ -816,6 +816,15 @@
     if (is('employee') && t.emp === 'e1') { const st = trackState(t); if (st.canClose) return 'Close out'; if (t.stage === 'In progress' && st.open.length) return 'Tick review'; }
     return '';
   }
+  // Every tick (and any untick) is logged with who did it and when. No comments.
+  const reviewLog = t => t.reviewLog || t.reviews.map(r => ({ p: r.p, at: r.date, by: t.emp, action: 'Ticked', late: r.late }));
+  function logView(t, st) {
+    const L = reviewLog(t).slice().sort((a, b) => b.at.localeCompare(a.at) || b.p - a.p);
+    if (!L.length) return `<div class="empty" style="margin-top:16px">No reviews logged yet.</div>`;
+    return `<div class="table-wrap" style="margin-top:24px"><table><thead><tr><th>Review</th><th>Logged</th><th>By</th><th>Status</th></tr></thead><tbody>
+      ${L.map(x => `<tr><td class="t">${esc(periodLabel(t, st.ps[x.p] || periods(t)[x.p]))}</td><td class="num">${fmt(x.at)}</td><td>${esc(P(x.by).name)}</td>
+        <td>${x.action === 'Ticked' ? badge(x.late ? 'Held · logged late' : 'Held', x.late ? 'warning' : 'success', 'check') : badge('Unticked', '', 'x')}</td></tr>`).join('')}</tbody></table></div>`;
+  }
   function ticks(t, st, live) {
     // On the need page the employee ticks a review off directly. Ticking is all that is needed: no notes.
     const can = live && is('employee') && t.emp === 'e1' && t.stage === 'In progress';
@@ -857,8 +866,9 @@
         <div class="hero-stats"><div><b>${t.duration ? st.total : '—'}</b><span>Reviews to tick</span></div></div></section>${specs}
       ${own ? '' : `<section class="section"><div class="head-row" style="margin-bottom:20px"><div><h2>Duration.</h2><p class="lede">Set by HR, approved by the line manager and the Pillar Lead.</p></div></div>${setupView(t, st)}</section>`}`;
     const pendingTick = own && t.stage === 'In progress' && st.open.length;
-    const reviews = `<section class="section"><div class="head-row" style="margin-bottom:20px"><div><h2>Reviews.</h2><p class="lede">${st.total} ${t.cadence.toLowerCase()} reviews over ${durTxt(t)}. Conversations can happen offline; ${own ? 'you tick' : first(t.emp) + ' ticks'} each one off once it has happened.${pendingTick ? ' Click a review to tick it.' : ''}</p></div></div>
+    const reviews = `<section class="section"><div class="head-row" style="margin-bottom:20px"><div><h2>Reviews.</h2><p class="lede">${st.total} ${t.cadence.toLowerCase()} reviews over ${durTxt(t)}. Conversations can happen offline; ${own ? 'you tick' : first(t.emp) + ' ticks'} each one off once it has happened, and every tick is logged.${pendingTick ? ' Click a review to tick and log it.' : ''}</p></div></div>
       ${ticks(t, st, true)}
+      <h3 style="margin-top:32px">Review log.</h3>${logView(t, st)}
       ${st.missed.length && t.stage === 'In progress' ? `<div class="alert warning" style="margin-top:16px">${ic('alert')}<div><b>${st.missed.length} review${st.missed.length > 1 ? 's' : ''} not ticked:</b> ${st.missed.map(x => periodLabel(t, x)).join(', ')}.${own ? ' You can still tick them if they were held.' : ''}</div></div>` : ''}</section>`;
     const ext = !own && (t.stage === 'In progress' || t.ext || (t.extensions || []).length) ? `<section class="section"><div class="head-row" style="margin-bottom:20px"><div><h2>Extension.</h2><p class="lede">The line manager requests it, the Pillar Lead approves it, then HR extends the duration.</p></div></div>${extView(t, st)}</section>` : '';
     return head + `
@@ -1175,15 +1185,19 @@
     },
     tickReview(d) {
       const t = S.tracked.find(x => x.id === d.id), p = Number(d.p), per = periods(t)[p];
+      t.reviewLog = reviewLog(t);
       if (t.reviews.some(r => r.p === p)) {
         t.reviews = t.reviews.filter(r => r.p !== p);
+        t.reviewLog.push({ p, at: S.today, by: me(), action: 'Unticked' });
         log(`Unticked the ${periodLabel(t, per)} review for "${t.title}"`, t.emp);
         return commit('Review unticked', periodLabel(t, per));
       }
       t.reviews.push({ p, date: S.today, late: per.end < S.today });
+      t.reviewLog.push({ p, at: S.today, by: me(), action: 'Ticked', late: per.end < S.today });
+      notify('manager', `${P(t.emp).name} logged the ${periodLabel(t, per)} review for "${t.title}".`, '#/need/' + t.id);
       log(`Ticked the ${periodLabel(t, per)} review for "${t.title}"`, t.emp);
       const st = trackState(t);
-      commit('Review ticked', st.canClose ? 'All reviews ticked. You can close this need out.' : `${st.count} of ${st.total} ticked.`);
+      commit('Review logged', st.canClose ? 'All reviews ticked. You can close this need out.' : `${st.count} of ${st.total} ticked.`);
     },
     approveDuration(d) {
       const t = S.tracked.find(x => x.id === d.id), nm = P(t.emp).name;
