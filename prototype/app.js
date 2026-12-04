@@ -2,14 +2,14 @@
  * No framework, no build. State lives in localStorage so a demo survives a refresh; "Reset demo" restores the seed. */
 (function () {
   'use strict';
-  const KEY = 'pclone-prototype-v1';
+  const KEY = 'pclone-prototype-v2';
   const clone = o => JSON.parse(JSON.stringify(o));
   let S = load();
-  const ui = { modal: null, toast: null, idpFilter: { pillar: '', status: '' } };
+  const ui = { modal: null, toast: null, idpFilter: { pillar: '', status: '' }, needFilter: '' };
 
   function load() {
-    try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v === 1) return s; } catch (e) { /* private mode */ }
-    return Object.assign({ v: 1, persona: 'employee', seen: {} }, clone(window.SEED));
+    try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v === 2) return s; } catch (e) { /* private mode */ }
+    return Object.assign({ v: 2, persona: 'employee', seen: {} }, clone(window.SEED));
   }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* ignore */ } }
 
@@ -126,16 +126,16 @@
 
   /* ---------- state changes ---------- */
   function log(what, by = me()) { S.audit.unshift({ at: nowStamp(), by, what }); }
-  function notify(to, text, link) { [].concat(to).forEach(p => S.notifications.unshift({ id: uid('nt'), to: p, date: S.today, text, link })); }
+  function notify(to, text, link, email) { [].concat(to).forEach(p => S.notifications.unshift({ id: uid('nt'), to: p, date: S.today, text, link, email: !!email })); }
   function commit(msg, sub) { save(); if (msg) ui.toast = { msg, sub }; render(); }
   function go(h) { if (location.hash === h) render(); else location.hash = h; }
 
   /* ---------- shell ---------- */
   const NAV = {
     employee: [['#/home', 'Home', 'home'], ['#/record/e1', 'My goals', 'target'], ['#/checkins', 'Check-ins', 'chat'], ['#/appraisal/e1', 'Appraisal', 'star'], ['#/idp/e1', 'Development plan', 'sprout']],
-    manager: [['#/home', 'Home', 'home'], ['#/team', 'Team monitoring', 'team'], ['#/checkins', 'Check-ins', 'chat'], ['#/appraisal', 'Appraisals', 'star'], ['#/idp', 'Development plans', 'sprout']],
-    pillarLead: [['#/home', 'Home', 'home'], ['#/team', 'Pillar monitoring', 'team'], ['#/appraisal', 'Appraisals', 'star'], ['#/idp', 'Development plans', 'sprout']],
-    hr: [['#/home', 'Home', 'home'], ['#/team', 'Monitoring', 'team'], ['#/idp', 'Development plans', 'sprout'], ['#/settings', 'Cycle settings', 'gear'], ['#/audit', 'Audit trail', 'list']],
+    manager: [['#/home', 'Home', 'home'], ['#/team', 'Team monitoring', 'team'], ['#/checkins', 'Check-ins', 'chat'], ['#/appraisal', 'Appraisals', 'star'], ['#/idp', 'Development plans', 'sprout'], ['#/needs', 'Needs tracker', 'check']],
+    pillarLead: [['#/home', 'Home', 'home'], ['#/team', 'Pillar monitoring', 'team'], ['#/appraisal', 'Appraisals', 'star'], ['#/idp', 'Development plans', 'sprout'], ['#/needs', 'Close-outs', 'check']],
+    hr: [['#/home', 'Home', 'home'], ['#/team', 'Monitoring', 'team'], ['#/idp', 'Development plans', 'sprout'], ['#/needs', 'Needs tracker', 'check'], ['#/planning', 'Development planning', 'cal'], ['#/settings', 'Cycle settings', 'gear'], ['#/audit', 'Audit trail', 'list']],
   };
   function navCounts() {
     const c = {};
@@ -153,6 +153,8 @@
       c['#/idp'] = idpScope().filter(e => S.idp[e].status === 'With Pillar Lead').length;
     }
     if (is('hr') && review()) c['#/idp'] = Object.values(S.idp).filter(x => x.status === 'With HR').length;
+    const acts = S.tracked.filter(t => canSeeNeed(t) && needAction(t)).length;
+    if (acts) c[is('employee') ? '#/idp/e1' : '#/needs'] = (is('employee') ? 0 : 0) + acts;
     return c;
   }
   function shell(content, active) {
@@ -188,7 +190,7 @@
       <div class="done"><span class="overline">Phase 1</span><b>Planning</b><span>KPIs approved 8 Jul</span></div>
       <div class="${r ? 'done' : 'now'}"><span class="overline">Phase 2</span><b>Monitoring</b><span>${r ? 'Closed, history carried into Review' : 'Live until Review opens'}</span></div>
       <div class="${r ? 'now' : ''}"><span class="overline">Phase 3</span><b>Appraisal</b><span>${r ? (a === 'complete' ? 'Complete' : 'Open: ' + STAGE[a].toLowerCase()) : 'Opens when monitoring closes'}</span></div>
-      <div class="${r ? 'now' : ''}"><span class="overline">Phase 4</span><b>Development plan</b><span>${r ? 'Runs alongside the appraisal' : 'Opens with the appraisal'}</span></div>
+      <div class="${r ? 'now' : ''}"><span class="overline">Phase 4</span><b>Development plan</b><span>From the appraisal conversation, not its ratings</span></div>
     </div>`;
   }
   const crumbs = items => `<div class="crumbs">${items.map(([h, t]) => h ? `<a href="${h}">${esc(t)}</a>` : esc(t)).join(' / ')}</div>`;
@@ -210,6 +212,14 @@
       S.feedback.filter(f => f.emp === 'e1' && f.status === 'Submitted' && !f.response).forEach(f =>
         add('', 'chat', `New project feedback from ${f.lead}`, `${f.project}. You can add a response; the original stays as written.`, '#/record/e1'));
     }
+    if (persona === S.persona) S.tracked.filter(t => canSeeNeed(t) && needAction(t)).forEach(t => {
+      const a = needAction(t), st = trackState(t), nm = P(t.emp).name;
+      if (a === 'Close out') add('ok', 'sprout', `Close out "${t.title}"`, `All ${st.total} reviews logged. Attach your evidence and implementation plan.`, '#/need/' + t.id);
+      if (a === 'Log review') add('', 'sprout', `Log your review for "${t.title}"`, `${st.open.map(p => periodLabel(t, p)).join(', ')} · ${st.count} of ${st.total} logged`, '#/need/' + t.id);
+      if (a === 'Assess close-out') add('info', 'sprout', `Assess ${nm}'s close-out`, `"${t.title}". ${t.closeout.obsSkipped ? 'Observation skipped for the demo.' : 'The one-month observation ended ' + fmt(obsEnd(t)) + '.'}`, '#/need/' + t.id);
+      if (a === 'Add your comment') add('info', 'sprout', `Comment on ${nm}'s close-out`, `"${t.title}". Line manager: ${t.closeout.lm.implemented === 'Yes' ? 'implemented' : 'not implemented'}.`, '#/need/' + t.id);
+      if (a === 'Record decision') add('info', 'sprout', `Decide on ${nm}'s close-out`, `"${t.title}". ${P(t.emp).pillar}.`, '#/need/' + t.id);
+    });
     if (persona === 'manager') {
       if (review() && S.appraisals.e1.stage === 'lineManager') add('info', 'star', 'Rate Funke Ajayi', 'Her self-rating is in. Review it against her monitoring history.', '#/appraisal/e1');
       if (review()) ['e1', 'e2', 'e3', 'e4'].forEach(e => { const st = S.idp[e].status;
@@ -672,7 +682,6 @@
   }
   function viewIdps() {
     if (is('employee')) return viewIdp('e1');
-    if (!review()) return `${crumbs([['#/home', 'Home'], [null, 'Development plans']])}<h1 style="margin-bottom:24px">Development plans.</h1>` + closedPhase('Development plans run alongside the appraisal and open with it.');
     let ids = idpScope();
     const f = ui.idpFilter;
     if (is('hr')) ids = ids.filter(e => (!f.pillar || P(e).pillar === f.pillar) && (!f.status || S.idp[e].status === f.status));
@@ -684,7 +693,7 @@
     return `<div class="head-row"><div>${crumbs([['#/home', 'Home'], [null, 'Development plans']])}<h1>Development plans.</h1>
         <p class="lede">${is('hr') ? 'Every plan the Pillar Leads have approved, by pillar and firmwide.' : is('pillarLead') ? 'Approve each plan or send it back with a note. Approved plans go straight to HR; there is no COO step.' : 'Support and developmental needs for each person on your team. Submit them to your Pillar Lead.'}</p></div>
         ${is('hr') ? `<div class="btn-row"><button class="btn" data-act="exportIdp" data-fmt="csv">${ic('down', 'sm')}Download CSV</button><button class="btn" data-act="exportIdp" data-fmt="xls">${ic('down', 'sm')}Download XLS</button></div>` : ''}</div>
-      <section class="hero" style="margin-bottom:32px"><div><span class="overline">Phase 4 · runs with the appraisal</span><h1 style="font-size:22px;line-height:30px">${ids.length} plan${ids.length === 1 ? '' : 's'} in view.</h1></div>
+      <section class="hero" style="margin-bottom:32px"><div><span class="overline">Phase 4 · separate from ratings</span><h1 style="font-size:22px;line-height:30px">${ids.length} plan${ids.length === 1 ? '' : 's'} in view.</h1></div>
         <div class="hero-stats">${IDP_STATUSES.map(s => `<div><b>${ids.filter(e => S.idp[e].status === s).length}</b><span>${s}</span></div>`).join('')}</div></section>
       ${is('hr') ? `<div class="btn-row" style="margin-bottom:20px">
           <label class="field" style="margin:0;min-width:240px"><span class="sr">Pillar</span><select id="f-pillar"><option value="">All pillars (firmwide)</option>${allPillars.map(p => `<option ${f.pillar === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></label>
@@ -697,16 +706,17 @@
     const specs = n.type === 'Developmental' ? `<dl class="specs"><div><dt>Business or role function</dt><dd>${esc(n.function)}</dd></div><div><dt>Expected result</dt><dd>${esc(n.expected)}</dd></div>
         <div><dt>Type of intervention</dt><dd>${esc(n.intervention)}</dd></div><div><dt>How it will be measured</dt><dd>${esc(n.measure)}</dd></div></dl>` : '';
     return `<div class="need"><div class="need-top"><div><div class="badge-row">${badge(n.type + (n.type === 'Not applicable' ? '' : ' need'), n.type === 'Developmental' ? 'dark' : n.type === 'Support' ? 'info' : '')}</div>
-        <div class="t" style="margin-top:8px">${esc(n.title || 'No development need this cycle')}</div><p class="muted">${esc(n.description)}</p></div>
+        <div class="t" style="margin-top:8px">${esc(n.title || 'No development need this cycle')}</div><p class="muted">${esc(n.description)}</p>
+        ${n.duration ? `<p style="font:500 14px/20px var(--display);margin-top:8px">${ic('cal', 'sm')} ${monthsTxt(n.duration)}, reviewed ${String(n.cadence).toLowerCase()} · ${reviewsNeeded(n.duration, n.cadence)} reviews</p>` : ''}</div>
         ${canEdit ? `<div class="btn-row"><button class="btn sm" data-act="editNeed" data-emp="${emp}" data-id="${n.id}">Edit</button><button class="btn sm ghost" data-act="removeNeed" data-emp="${emp}" data-id="${n.id}" aria-label="Remove">${ic('x', 'sm')}</button></div>` : ''}</div>${specs}</div>`;
   }
   function viewIdp(emp) {
     const x = S.idp[emp], p = P(emp);
     if (!x) return denied('Plan not found.');
     if (is('employee') && emp !== 'e1') return denied('You can only see your own development plan.');
-    if (!review()) return `${crumbs([['#/home', 'Home'], [null, 'Development plan']])}<h1 style="margin-bottom:24px">Development plan.</h1>` + closedPhase('Your line manager identifies your support and development needs during the appraisal.');
     if (is('employee') && x.status === 'Draft') {
-      return `${crumbs([['#/home', 'Home'], [null, 'Development plan']])}<h1>Development plan.</h1><div class="empty" style="margin-top:24px">Tari Benson is identifying your support and development needs. You will see them once they are submitted to the Pillar Lead.</div>`;
+      return `${crumbs([['#/home', 'Home'], [null, 'Development plan']])}<h1>Your development plan.</h1>
+        <div class="alert" style="margin-top:24px">${ic('info')}<div><b>${esc(S.cycle.name)} plan in draft.</b> Tari Benson is identifying your support and development needs. You will see them once they go to the Pillar Lead.</div></div>${trackedSection(emp)}`;
     }
     const canEdit = is('manager') && ['Draft', 'Needs Changes', 'With HR', 'Documented', 'Tentative'].includes(x.status) && x.status !== 'With Pillar Lead';
     const note = x.status === 'Needs Changes' ? (x.hrNote ? ['HR recommends', x.hrNote] : ['Adaeze sent this back', x.plNote]) : x.hrReturnNote && x.status === 'With Pillar Lead' ? ['HR sent this back', x.hrReturnNote] : null;
@@ -723,21 +733,227 @@
       <section class="hero"><div><span class="overline">Phase 4 · ${esc(S.cycle.name)}</span><h1 style="font-size:22px;line-height:30px">${x.needs.filter(n => n.type !== 'Not applicable').length} need${x.needs.length === 1 ? '' : 's'} identified.</h1>
           <p>Manager identifies, Pillar Lead approves, HR documents. ${x.hrReturns ? `HR has returned it ${x.hrReturns} of ${S.settings.hrReturnLimit} times.` : ''}</p></div>
         <div class="hero-stats"><div><b>${x.needs.filter(n => n.type === 'Developmental').length}</b><span>Developmental</span></div><div><b>${x.needs.filter(n => n.type === 'Support').length}</b><span>Support</span></div><div><b>${x.history.length}</b><span>History entries</span></div></div></section>
-      ${!is('employee') ? `<section style="margin-top:32px"><div class="head-row" style="margin-bottom:16px"><h2>From the appraisal.</h2></div>
-        <p class="muted" style="font-size:14px;margin:0">${emp === 'e1' ? goalsOf('e1').map(g => `${esc(g.description)}: ${goalState(g).status}`).join(' · ') : `${summary(emp).on} goals on track, ${summary(emp).attention + summary(emp).off} needing attention at the close of monitoring.`}</p></section>` : ''}
+      ${!is('employee') ? `<div class="alert" style="margin-top:24px">${ic('info')}<div><b>Separate from the appraisal.</b> Needs come out of the appraisal conversation, but no rating or score feeds this plan.</div></div>` : ''}
       <div class="split section">
         <section><div class="head-row" style="margin-bottom:20px"><h2>Needs.</h2><div class="btn-row">${actions}</div></div>
           ${x.needs.length ? x.needs.map(n => needCard(n, x, canEdit, emp)).join('') : `<div class="empty">No needs recorded yet. Add a support or developmental need, or mark it not applicable.</div>`}</section>
         <section><div class="head-row" style="margin-bottom:20px"><h2>History.</h2></div>
           ${x.history.length ? `<ol class="tl">${x.history.slice().reverse().map((h, i) => `<li class="${i === 0 ? 'key' : ''}"><div class="when">${fmt(h.at)}</div><div class="t">${esc(P(h.by).name)}</div><p>${esc(h.what)}</p></li>`).join('')}</ol>` : '<div class="empty">Nothing yet.</div>'}</section>
-      </div>`;
+      </div>${trackedSection(emp)}`;
+  }
+
+  /* ---------- Phase 4 tracking: duration, review cadence and close-out ---------- */
+  const CADENCE = { Weekly: { days: 7, word: 'week' }, Fortnightly: { days: 14, word: 'fortnight' }, Monthly: { months: 1, word: 'month' }, Quarterly: { months: 3, word: 'quarter' } };
+  const DURATIONS = [1, 2, 3, 6, 9, 12, 18, 24];
+  const isoOf = d => d.toISOString().slice(0, 10);
+  const addM = (s, n) => { const d = d8(s), day = d.getUTCDate(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + n); const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate(); d.setUTCDate(Math.min(day, last)); return isoOf(d); };
+  const addD = (s, n) => { const d = d8(s); d.setUTCDate(d.getUTCDate() + n); return isoOf(d); };
+  const monthsTxt = n => n + (Number(n) === 1 ? ' month' : ' months');
+  const needEnd = t => addD(addM(t.start, t.duration), -1);
+  function periods(t) {
+    const c = CADENCE[t.cadence], end = needEnd(t), out = [];
+    for (let i = 0; i < 200; i++) {
+      const s = c.months ? addM(t.start, i * c.months) : addD(t.start, i * c.days);
+      if (s > end) break;
+      const e = c.months ? addD(addM(t.start, (i + 1) * c.months), -1) : addD(t.start, (i + 1) * c.days - 1);
+      out.push({ i, start: s, end: e < end ? e : end });
+    }
+    return out;
+  }
+  const reviewsNeeded = (duration, cadence) => duration && cadence ? periods({ start: S.today, duration: Number(duration), cadence }).length : 0;
+  function periodLabel(t, p) {
+    const a = d8(p.start), b = d8(p.end);
+    if (t.cadence === 'Monthly') return `${MON[a.getUTCMonth()]} ${a.getUTCFullYear()}`;
+    if (t.cadence === 'Quarterly') return `${MON[a.getUTCMonth()]}–${MON[b.getUTCMonth()]} ${b.getUTCFullYear()}`;
+    return `${short(p.start)}–${short(p.end)}`;
+  }
+  function trackState(t) {
+    const ps = periods(t), logged = new Set(t.reviews.map(r => r.p)), end = needEnd(t);
+    const current = ps.find(p => p.start <= S.today && S.today <= p.end);
+    const missed = ps.filter(p => p.end < S.today && !logged.has(p.i));
+    const open = ps.filter(p => p.start <= S.today && !logged.has(p.i));
+    const ended = S.today > end;
+    return { ps, logged, count: logged.size, total: ps.length, end, current, missed, open, ended,
+      daysLeft: Math.max(0, days(S.today, end)), canClose: t.stage === 'In progress' && (logged.size >= ps.length || ended) };
+  }
+  const obsEnd = t => addM(t.closeout.submitted, 1);
+  const obsOver = t => !!t.closeout.obsSkipped || S.today >= obsEnd(t);
+  const STAGE_TONE = { 'In progress': 'info', 'With line manager': 'info', 'With Pillar Lead': 'info', 'With HR': 'info', 'Closed out': 'success', 'HR follow-up': 'warning',
+    'Close-out submitted': 'info', 'Submitted to HR': 'info' };
+  // What the employee sees. Line manager, Pillar Lead and HR comments never reach them.
+  const empStage = t => ({ 'In progress': 'In progress', 'With line manager': 'Close-out submitted', 'With Pillar Lead': 'Close-out submitted', 'With HR': 'Submitted to HR', 'HR follow-up': 'Submitted to HR', 'Closed out': 'Closed out' }[t.stage]);
+  function stageBadgeT(t) {
+    if (is('employee')) { const s = empStage(t); return badge(s, STAGE_TONE[s], s === 'Closed out' ? 'check' : null); }
+    if (t.stage === 'With line manager' && !obsOver(t)) return badge('Observation until ' + short(obsEnd(t)), '', 'clock');
+    return badge(t.stage, STAGE_TONE[t.stage], t.stage === 'Closed out' ? 'check' : t.stage === 'HR follow-up' ? 'alert' : null);
+  }
+  function canSeeNeed(t) {
+    if (is('employee')) return t.emp === 'e1';
+    if (is('manager')) return TEAM.includes(t.emp);
+    if (is('pillarLead')) return P(t.emp).pillar === P('pl1').pillar;
+    return true;
+  }
+  function needAction(t) {
+    if (is('manager') && t.stage === 'With line manager' && obsOver(t)) return 'Assess close-out';
+    if (is('pillarLead') && t.stage === 'With Pillar Lead') return 'Add your comment';
+    if (is('hr') && t.stage === 'With HR') return 'Record decision';
+    if (is('employee') && t.emp === 'e1') { const st = trackState(t); if (st.canClose) return 'Close out'; if (t.stage === 'In progress' && st.open.length) return 'Log review'; }
+    return '';
+  }
+  function ticks(t, st) {
+    return `<div class="ticks" aria-label="${st.count} of ${st.total} reviews logged">${st.ps.map(p => {
+      const done = st.logged.has(p.i), cls = done ? 'done' : p.end < S.today ? 'missed' : p.start <= S.today ? 'now' : '';
+      return `<div class="tick ${cls}" title="${esc(periodLabel(t, p))}: ${done ? 'review held' : cls === 'missed' ? 'not logged' : cls === 'now' ? 'due now' : 'upcoming'}"><span>${esc(periodLabel(t, p))}</span>${done ? ic('check', 'sm') : cls === 'missed' ? ic('x', 'sm') : cls === 'now' ? ic('clock', 'sm') : ''}</div>`; }).join('')}</div>`;
+  }
+  function trackedCard(t) {
+    const st = trackState(t), act = needAction(t);
+    return `<a class="need need-link" href="#/need/${t.id}"><div class="need-top"><div><div class="badge-row">${badge(t.type + ' need', t.type === 'Developmental' ? 'dark' : 'info')}${stageBadgeT(t)}</div>
+        <div class="t" style="margin-top:8px">${esc(t.title)}</div><p class="muted">${monthsTxt(t.duration)}, reviewed ${t.cadence.toLowerCase()} · ${fmt(t.start)} to ${fmt(st.end)} · ${st.count} of ${st.total} reviews logged</p></div>
+        ${act ? `<span class="btn sm primary">${act}</span>` : ic('arrow')}</div>${t.stage === 'In progress' ? `<div style="margin-top:16px">${ticks(t, st)}</div>` : ''}</a>`;
+  }
+  function trackedSection(emp) {
+    const list = S.tracked.filter(t => t.emp === emp);
+    const live = list.filter(t => t.stage !== 'Closed out'), done = list.filter(t => t.stage === 'Closed out');
+    return `<section class="section"><div class="head-row" style="margin-bottom:20px"><div><h2>Needs in progress.</h2><p class="lede">From documented plans. ${is('employee') ? 'Log each review once it has happened, even if you met offline, then close the need out.' : 'Reviews are logged by the employee; close-outs come to the line manager.'}</p></div></div>
+      ${live.length ? live.map(trackedCard).join('') : '<div class="empty">No needs in progress.</div>'}
+      ${done.length ? `<details style="margin-top:16px"><summary class="overline" style="cursor:pointer">Closed out (${done.length})</summary><div style="margin-top:12px">${done.map(trackedCard).join('')}</div></details>` : ''}</section>`;
+  }
+
+  function viewNeed(id) {
+    const t = S.tracked.find(x => x.id === id);
+    if (!t || !canSeeNeed(t)) return denied(is('employee') ? 'You can only see your own development needs.' : 'This need is outside your team or pillar.');
+    const st = trackState(t), own = is('employee'), co = t.closeout, p = P(t.emp), word = CADENCE[t.cadence].word;
+    const specs = `<dl class="specs" style="margin-top:32px"><div><dt>Why it is needed</dt><dd>${esc(t.description)}</dd></div>
+      ${t.type === 'Developmental' ? `<div><dt>Business or role function</dt><dd>${esc(t.function)}</dd></div><div><dt>Expected result</dt><dd>${esc(t.expected)}</dd></div><div><dt>Intervention and measure</dt><dd>${esc(t.intervention)}. ${esc(t.measure)}</dd></div>`
+        : `<div><dt>Duration</dt><dd>${monthsTxt(t.duration)}</dd></div><div><dt>Review cadence</dt><dd>${esc(t.cadence)}</dd></div><div><dt>Plan</dt><dd>${esc(t.plan)}</dd></div>`}</dl>`;
+    const reviewBtn = own && t.stage === 'In progress' && st.open.length
+      ? `<button class="btn ${st.current && !st.logged.has(st.current.i) ? 'primary' : ''}" data-act="logReview" data-id="${t.id}">${st.current && !st.logged.has(st.current.i) ? `Log this ${word}'s review` : 'Log a missed review'}</button>` : '';
+    const reviews = `<section class="section"><div class="head-row" style="margin-bottom:20px"><div><h2>Reviews.</h2><p class="lede">${st.total} ${t.cadence.toLowerCase()} reviews over ${monthsTxt(t.duration)}. Conversations can happen offline; ${own ? 'you' : first(t.emp)} tick${own ? '' : 's'} each one off here.</p></div>${reviewBtn}</div>
+      ${ticks(t, st)}
+      ${st.missed.length && t.stage === 'In progress' ? `<div class="alert warning" style="margin-top:16px">${ic('alert')}<div><b>${st.missed.length} review${st.missed.length > 1 ? 's' : ''} not logged:</b> ${st.missed.map(x => periodLabel(t, x)).join(', ')}.</div></div>` : ''}
+      ${t.reviews.length ? `<ol class="tl" style="margin-top:24px">${t.reviews.slice().sort((a, b) => b.p - a.p).map((r, i) => `<li class="${i === 0 ? 'key' : ''}"><div class="when">${esc(periodLabel(t, st.ps[r.p]))}</div><div class="t">Review held ${fmt(r.date)}${r.late ? ' · logged late' : ''}</div>${r.note ? `<p>${esc(r.note)}</p>` : ''}</li>`).join('')}</ol>` : ''}</section>`;
+    return `<div class="head-row"><div>${crumbs(own ? [['#/idp/e1', 'Development plan'], [null, t.title]] : [['#/needs', 'Needs tracker'], [null, p.name + ': ' + t.title]])}
+        <span class="overline">${esc(t.type)} need · ${esc(t.plan)} plan${own ? '' : ' · ' + esc(p.name)}</span><h1>${esc(t.title)}.</h1></div>${stageBadgeT(t)}</div>
+      <section class="hero"><div><span class="overline">Duration and review cadence</span><h1 style="font-size:22px;line-height:30px">${monthsTxt(t.duration)}, reviewed ${t.cadence.toLowerCase()}.</h1>
+          <p>${fmt(t.start)} to ${fmt(st.end)}. The clock started when HR documented the plan.</p></div>
+        <div class="hero-stats"><div><b>${st.count} of ${st.total}</b><span>Reviews logged</span></div><div><b>${st.ended ? 'Ended' : st.daysLeft}</b><span>${st.ended ? fmt(st.end) : 'Days left'}</span></div><div><b>${st.missed.length}</b><span>Not logged</span></div></div></section>
+      ${specs}${reviews}
+      <section class="section"><div class="head-row" style="margin-bottom:20px"><div><h2>Close-out.</h2><p class="lede">${own ? (t.closeout ? 'Where your close-out is.' : 'When you have finished, attach the evidence, confirm your reviews and say how you will use it.') : 'Employee, then line manager after a one-month observation, then Pillar Lead, then HR.'}</p></div></div>${closeoutView(t, st)}</section>`;
+  }
+  const checkRow = (ok, text) => `<li><span class="ico ${ok ? 'ok' : 'bad'}">${ic(ok ? 'check' : 'x')}</span><span class="grow"><span class="t">${esc(text)}</span></span></li>`;
+  function closeoutView(t, st) {
+    const own = is('employee'), co = t.closeout, word = CADENCE[t.cadence].word;
+    if (!co) {
+      if (own) return st.canClose
+        ? `<div class="card" style="background:var(--surface-subtle)"><h3>Ready to close out.</h3><p class="muted" style="font-size:14px;margin:4px 0 16px">${st.count} of ${st.total} reviews logged${st.ended ? ' and the duration has ended' : ''}.</p><button class="btn primary" data-act="closeOut" data-id="${t.id}">Close out this need</button></div>`
+        : `<div class="empty">${ic('lock', 'sm')} Close-out opens when all ${st.total} reviews are logged, or when the duration ends on ${fmt(st.end)}.</div>`;
+      return `<div class="empty">${esc(first(t.emp))} has not closed this out yet. It opens when all ${st.total} reviews are logged, or on ${fmt(st.end)}.</div>`;
+    }
+    const empCard = `<div class="card"><span class="overline">Step 1 · ${esc(P(t.emp).name)} · submitted ${fmt(co.submitted)}</span>
+      <ul class="list" style="margin-top:8px">${checkRow(true, 'Evidence attached: ' + co.evidence)}${checkRow(co.allReviews, `Confirmed all ${st.total} ${t.cadence.toLowerCase()} reviews were held (${st.count} logged)`)}</ul>
+      <div class="quote"><span class="overline">Implementation · how ${own ? 'you intend' : 'they intend'} to use this in the firm</span>${esc(co.implementation)}</div></div>`;
+    if (own) {
+      // The employee sees only where it is, never the reviewers' comments or HR's reasons.
+      const steps = [['Close-out submitted', fmt(co.submitted), true]];
+      const atHR = ['With HR', 'HR follow-up', 'Closed out'].includes(t.stage);
+      steps.push(['Submitted to HR', atHR ? 'HR has your close-out' : 'Under review by your line manager and Pillar Lead', atHR]);
+      if (t.stage === 'Closed out') steps.push(['Approved by HR and closed out', `${fmt(co.hr.date)}. We emailed you to confirm.`, true]);
+      if (t.stage === 'HR follow-up') steps.push(['HR will reach out to you', 'Your close-out is with HR, who will contact you directly.', true]);
+      return empCard + `<ol class="tl" style="margin-top:24px">${steps.map(([a, b, on]) => `<li class="${on ? 'key' : ''}"><div class="t">${esc(a)}</div><p class="muted">${esc(b)}</p></li>`).join('')}</ol>`;
+    }
+    let html = empCard;
+    // Step 2: line manager, after a one-month observation.
+    if (co.lm) html += `<div class="card"><span class="overline">Step 2 · ${esc(P(P(t.emp).manager).name)} · line manager · ${fmt(co.lm.date)}</span>
+        <ul class="list" style="margin-top:8px">${checkRow(co.lm.evidenceOk, 'Has seen and approves the evidence')}${checkRow(co.lm.reviewsOk, 'Agrees all reviews were held')}</ul>
+        <div class="badge-row" style="margin-top:12px">${co.lm.implemented === 'Yes' ? badge('Implemented', 'success', 'check') : badge('Not implemented', 'danger', 'flag')}</div>
+        <div class="quote"><span class="overline">Comment on implementation</span>${esc(co.lm.comment)}</div></div>`;
+    else if (t.stage === 'With line manager') {
+      if (!obsOver(t)) html += `<div class="card"><span class="overline">Step 2 · line manager</span><h3 style="margin-top:4px">Observation period until ${fmt(obsEnd(t))}.</h3>
+          <p class="muted" style="font-size:14px;margin:4px 0 0">${days(S.today, obsEnd(t))} days left. ${is('manager') ? 'Watch how ' + esc(first(t.emp)) + ' uses this at work. You can submit your assessment once the month is up.' : 'The line manager assesses it once the month is up.'}</p>
+          ${is('manager') ? `<div class="btn-row" style="margin-top:16px"><button class="btn" disabled>Submit to Pillar Lead</button><button class="btn ghost" data-act="skipObs" data-id="${t.id}">Skip to the end of the month (demo only)</button></div>` : ''}</div>`;
+      else if (is('manager')) html += `<form class="card" data-form="lmAssess" data-id="${t.id}" style="background:var(--surface-subtle)"><span class="overline">Step 2 · your assessment · ${t.closeout.obsSkipped ? 'observation skipped for the demo' : 'observation ended ' + fmt(obsEnd(t))}</span>
+          <label class="check"><input type="checkbox" name="evidenceOk" required><span>I have seen the evidence and I approve it</span></label>
+          <label class="check"><input type="checkbox" name="reviewsOk" required><span>I agree all ${st.total} ${t.cadence.toLowerCase()} reviews for this need were held</span></label>
+          <div class="field" style="margin-top:12px"><span>Implementation</span><small>Have you seen ${esc(first(t.emp))} put this into practice?</small>
+            <div class="seg"><label><input type="radio" name="implemented" value="Yes" required><span>Implemented</span></label><label><input type="radio" name="implemented" value="No"><span>Not implemented</span></label></div></div>
+          <label class="field"><span>Comment on implementation</span><textarea name="comment" required placeholder="What you saw, or did not see"></textarea></label>
+          <p class="muted" style="font-size:14px;margin:0 0 16px">${esc(first(t.emp))} will not see your comment.</p><button class="btn primary">Submit to Pillar Lead</button></form>`;
+      else html += `<div class="empty">Observation ended ${fmt(obsEnd(t))}. Waiting for the line manager's assessment.</div>`;
+    }
+    // Step 3: Pillar Lead comment.
+    if (co.pl) html += `<div class="card"><span class="overline">Step 3 · ${esc(P('pl1').name)} · Pillar Lead · ${fmt(co.pl.date)}</span><div class="quote">${esc(co.pl.comment)}</div></div>`;
+    else if (t.stage === 'With Pillar Lead') html += is('pillarLead')
+      ? `<form class="card" data-form="plClose" data-id="${t.id}" style="background:var(--surface-subtle)"><span class="overline">Step 3 · your comment</span>
+          <label class="field" style="margin-top:12px"><span>Comment</span><textarea name="comment" required></textarea></label><p class="muted" style="font-size:14px;margin:0 0 16px">${esc(first(t.emp))} will not see your comment.</p><button class="btn primary">Submit to HR</button></form>`
+      : `<div class="empty">With the Pillar Lead.</div>`;
+    // Step 4: HR decision.
+    if (co.hr) html += `<div class="card"><span class="overline">Step 4 · HR · ${fmt(co.hr.date)}</span><div class="badge-row" style="margin-top:8px">${co.hr.decision === 'Approved' ? badge('Approved and closed out', 'success', 'check') : badge('Not approved: HR following up offline', 'warning', 'alert')}</div>
+        ${co.hr.note && is('hr') ? `<div class="quote"><span class="overline">HR note (HR only)</span>${esc(co.hr.note)}</div>` : ''}</div>`;
+    else if (t.stage === 'With HR') html += is('hr')
+      ? `<form class="card" data-form="hrClose" data-id="${t.id}" style="background:var(--surface-subtle)"><span class="overline">Step 4 · HR decision</span>
+          <div class="field" style="margin-top:12px"><span>Decision</span><div class="seg"><label><input type="radio" name="decision" value="Approved" required><span>Approve and close out</span></label><label><input type="radio" name="decision" value="Not approved"><span>Not approved: follow up offline</span></label></div></div>
+          <label class="field"><span>HR note</span><small>Required if not approved, for example a disciplinary follow-up. Only HR sees it.</small><textarea name="note"></textarea></label>
+          <p class="muted" style="font-size:14px;margin:0 0 16px">Approved: ${esc(first(t.emp))} gets an email saying HR approved and closed it out. Not approved: ${esc(first(t.emp))} only sees that it is with HR and that HR will reach out.</p>
+          <p id="hrc-err" role="alert" style="color:var(--danger);font-size:14px;margin:0 0 12px"></p><button class="btn primary">Confirm</button></form>`
+      : `<div class="empty">With HR for a decision.</div>`;
+    return html;
+  }
+
+  function viewNeeds() {
+    if (is('employee')) return viewIdp('e1');
+    const f = ui.needFilter || '';
+    const all = S.tracked.filter(canSeeNeed);
+    const list = all.filter(t => !f || t.stage === f || (f === 'Observation' && t.stage === 'With line manager' && !obsOver(t)))
+      .sort((a, b) => (needAction(b) ? 1 : 0) - (needAction(a) ? 1 : 0) || needEnd(a).localeCompare(needEnd(b)));
+    const count = fn => all.filter(fn).length;
+    const rows = list.map(t => { const st = trackState(t), act = needAction(t);
+      return `<tr class="link" data-href="#/need/${t.id}"><td><div class="t">${esc(P(t.emp).name)}</div><div class="s">${esc(P(t.emp).pillar)}</div></td>
+        <td><div class="t">${esc(t.title)}</div><div class="s">${esc(t.type)}${t.intervention ? ' · ' + esc(t.intervention) : ''}</div></td>
+        <td class="num">${monthsTxt(t.duration)}<div class="s">${esc(t.cadence)}</div></td><td class="num">${fmt(st.end)}</td>
+        <td class="num">${st.count} of ${st.total}${st.missed.length && t.stage === 'In progress' ? `<div class="s" style="color:var(--danger)">${st.missed.length} not logged</div>` : ''}</td>
+        <td>${stageBadgeT(t)}</td><td>${act ? `<span class="btn sm primary">${act}</span>` : ''}</td></tr>`; }).join('');
+    const stages = ['In progress', 'Observation', 'With line manager', 'With Pillar Lead', 'With HR', 'HR follow-up', 'Closed out'];
+    return `<div class="head-row"><div>${crumbs([['#/home', 'Home'], [null, 'Needs tracker']])}<h1>${is('pillarLead') ? 'Close-outs.' : 'Needs tracker.'}</h1>
+        <p class="lede">Every documented need: its duration, its reviews and where its close-out is.</p></div>
+        <label class="field" style="margin:0;min-width:220px"><span class="sr">Stage</span><select id="f-need"><option value="">All stages</option>${stages.map(s => `<option ${f === s ? 'selected' : ''}>${s}</option>`).join('')}</select></label></div>
+      <section class="hero" style="margin-bottom:32px"><div><span class="overline">Phase 4 · tracking</span><h1 style="font-size:22px;line-height:30px">${count(t => needAction(t))} waiting for you.</h1></div>
+        <div class="hero-stats"><div><b>${count(t => t.stage === 'In progress')}</b><span>In progress</span></div><div><b>${count(t => t.stage === 'With line manager' && !obsOver(t))}</b><span>In observation</span></div>
+          <div><b>${count(t => ['With Pillar Lead', 'With HR'].includes(t.stage) || (t.stage === 'With line manager' && obsOver(t)))}</b><span>Close-outs in review</span></div><div><b>${count(t => t.stage === 'Closed out')}</b><span>Closed out</span></div></div></section>
+      <div class="table-wrap"><table><thead><tr><th>Person</th><th>Need</th><th>Duration</th><th>Ends</th><th>Reviews</th><th>Stage</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="7" class="muted">Nothing at this stage.</td></tr>'}</tbody></table></div>`;
+  }
+
+  function viewPlanning() {
+    if (!is('hr')) return denied('Development planning is for People Operations.');
+    const live = S.tracked.filter(t => t.stage === 'In progress');
+    const upcoming = Object.entries(S.idp).filter(([, x]) => ['With HR', 'Tentative'].includes(x.status)).flatMap(([e, x]) => x.needs.filter(n => n.duration).map(n => ({ e, n, status: x.status })));
+    const q = s => { const d = d8(s); return `Q${Math.floor(d.getUTCMonth() / 3) + 1} ${d.getUTCFullYear()}`; };
+    const byQ = {}; live.forEach(t => { const k = q(needEnd(t)); (byQ[k] = byQ[k] || []).push(t); });
+    const qKeys = Object.keys(byQ).sort((a, b) => a.slice(3).localeCompare(b.slice(3)) || a.localeCompare(b));
+    const byI = {}; S.tracked.filter(t => t.stage !== 'Closed out').forEach(t => { const k = t.intervention || 'Support'; (byI[k] = byI[k] || []).push(t); });
+    let due = 0, held = 0; live.forEach(t => { const st = trackState(t); const past = st.ps.filter(p => p.end < S.today); due += past.length; held += past.filter(p => st.logged.has(p.i)).length; });
+    const overdue = live.filter(t => trackState(t).ended);
+    return `<div class="head-row"><div>${crumbs([['#/home', 'Home'], [null, 'Development planning']])}<h1>Development planning.</h1><p class="lede">Durations and review cadences show HR what is running, what ends when and what is coming next.</p></div>
+        <button class="btn" data-act="exportTracked">${ic('down', 'sm')}Download CSV</button></div>
+      <section class="hero"><div><span class="overline">Firmwide · ${fmt(S.today)}</span><h1 style="font-size:22px;line-height:30px">${live.length} needs in progress.</h1><p>${upcoming.length} more start once HR documents the plans waiting for a decision.</p></div>
+        <div class="hero-stats"><div><b>${live.filter(t => days(S.today, needEnd(t)) <= 90 && !trackState(t).ended).length}</b><span>End in the next 90 days</span></div>
+          <div><b>${overdue.length}</b><span>Ended, not closed out</span></div><div><b>${due ? Math.round(held / due * 100) : 100}%</b><span>Reviews held on schedule</span></div></div></section>
+      <div class="grid-2 section">
+        <section><div class="head-row"><h2>When needs end.</h2></div><div class="table-wrap"><table><thead><tr><th>Quarter</th><th>Needs</th><th>Which</th></tr></thead><tbody>
+          ${qKeys.map(k => `<tr><td class="t">${k}</td><td class="num">${byQ[k].length}</td><td>${byQ[k].map(t => `${esc(P(t.emp).name)}: ${esc(t.title)}`).join('<br>')}</td></tr>`).join('')}</tbody></table></div></section>
+        <section><div class="head-row"><h2>By intervention.</h2></div><div class="table-wrap"><table><thead><tr><th>Intervention</th><th>Open needs</th><th>Average duration</th><th>Cadences</th></tr></thead><tbody>
+          ${Object.entries(byI).map(([k, v]) => `<tr><td class="t">${esc(k)}</td><td class="num">${v.length}</td><td class="num">${(v.reduce((n, t) => n + t.duration, 0) / v.length).toFixed(1)} months</td><td>${[...new Set(v.map(t => t.cadence))].join(', ')}</td></tr>`).join('')}</tbody></table></div></section>
+      </div>
+      <section class="section"><div class="head-row"><h2>Coming up.</h2><span class="muted" style="font-size:14px">Approved by Pillar Leads, waiting for HR</span></div>
+        <div class="table-wrap"><table><thead><tr><th>Person</th><th>Need</th><th>Duration</th><th>Cadence</th><th>Reviews</th></tr></thead><tbody>
+        ${upcoming.map(({ e, n }) => `<tr class="link" data-href="#/idp/${e}"><td class="t">${esc(P(e).name)}</td><td>${esc(n.title)}<div class="s">${esc(n.type)}${n.intervention ? ' · ' + esc(n.intervention) : ''}</div></td><td class="num">${monthsTxt(n.duration)}</td><td>${esc(n.cadence)}</td><td class="num">${reviewsNeeded(n.duration, n.cadence)}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Nothing waiting.</td></tr>'}</tbody></table></div></section>
+      ${overdue.length ? `<section class="section"><div class="head-row"><h2>Ended, not closed out.</h2></div><div class="list">${overdue.map(t => `<a href="#/need/${t.id}"><span class="ico warn">${ic('clock')}</span><span class="grow"><span class="t">${esc(P(t.emp).name)}: ${esc(t.title)}</span><br><span class="s">Ended ${fmt(needEnd(t))} · ${trackState(t).count} of ${trackState(t).total} reviews logged</span></span>${ic('arrow', 'sm')}</a>`).join('')}</div></section>` : ''}`;
   }
 
   /* ---------- views: notifications, settings, audit ---------- */
   function viewNotifications() {
     const list = S.notifications.filter(n => n.to === S.persona);
     const out = `<div class="head-row"><div>${crumbs([['#/home', 'Home'], [null, 'Notifications']])}<h1>Notifications.</h1><p class="lede">Short, grouped and only for people who can act.</p></div></div>
-      ${list.length ? `<div class="list">${list.map(n => `<a href="${n.link}"><span class="ico ${S.seen[n.id] ? '' : 'info'}">${ic('bell')}</span><span class="grow"><span class="t">${esc(n.text)}</span><br><span class="s">${fmt(n.date)}</span></span>${S.seen[n.id] ? '' : badge('New', 'info')}</a>`).join('')}</div>` : '<div class="empty">No notifications.</div>'}`;
+      ${list.length ? `<div class="list">${list.map(n => `<a href="${n.link}"><span class="ico ${S.seen[n.id] ? '' : 'info'}">${ic('bell')}</span><span class="grow"><span class="t">${esc(n.text)}</span><br><span class="s">${fmt(n.date)}</span></span>${n.email ? badge('Email', 'dark') : ''}${S.seen[n.id] ? '' : badge('New', 'info')}</a>`).join('')}</div>` : '<div class="empty">No notifications.</div>'}`;
     list.forEach(n => { S.seen[n.id] = 1; }); save();
     return out;
   }
@@ -783,7 +999,10 @@
         <small id="type-help">${t === 'Support' ? 'Help needed now, such as equipment or workload support.' : t === 'Developmental' ? 'Something to grow, such as a course or a new skill.' : 'There is no development need for this person this cycle.'}</small></div>
       <div id="need-main" ${t === 'Not applicable' ? 'hidden' : ''}>
         <label class="field"><span>Need</span><input name="title" value="${esc(n.title)}" placeholder="e.g. Advanced Excel and financial modelling"></label>
-        <label class="field"><span>Why it is needed</span><small>A short description.</small><textarea name="description">${esc(n.description)}</textarea></label></div>
+        <label class="field"><span>Why it is needed</span><small>A short description.</small><textarea name="description">${esc(n.description)}</textarea></label>
+        <div class="field-row"><label class="field"><span>Duration</span><small>Time given to resolve the need, from when HR documents the plan.</small><select name="duration">${DURATIONS.map(d => `<option value="${d}" ${Number(n.duration || 6) === d ? 'selected' : ''}>${monthsTxt(d)}</option>`).join('')}</select></label>
+          <label class="field"><span>Review cadence</span><small>How often it is reviewed with the line manager.</small><select name="cadence">${Object.keys(CADENCE).map(c => `<option ${(n.cadence || 'Monthly') === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label></div>
+        <p id="need-reviews" class="muted" style="font-size:14px;margin:-8px 0 20px">That is ${reviewsNeeded(n.duration || 6, n.cadence || 'Monthly')} reviews the employee must log before closing it out.</p></div>
       <div id="dev-fields" ${t === 'Developmental' ? '' : 'hidden'}>
         <div class="field-row"><label class="field"><span>Business or role function</span><input name="function" value="${esc(n.function)}" placeholder="e.g. Finance, Team Lead role"></label>
           <label class="field"><span>Type of intervention</span><select name="intervention">${INTERVENTIONS.map(o => `<option ${o === n.intervention ? 'selected' : ''}>${o}</option>`).join('')}</select></label></div>
@@ -877,6 +1096,34 @@
       commit(next === 'complete' ? 'Appraisal finalised' : 'Submitted', next === 'complete' ? 'Funke and Tari have been notified.' : `Now ${STAGE[next].toLowerCase()}.`);
       window.scrollTo(0, 0);
     },
+    logReview(d) {
+      const t = S.tracked.find(x => x.id === d.id), st = trackState(t);
+      const opts = st.open.slice().reverse();
+      modal('Log a review.', `<p class="muted" style="margin:0 0 16px;font-size:14px">${esc(t.title)}. Log it once the conversation has happened, even if it was offline.</p>
+        <label class="field"><span>Which review</span><select name="p">${opts.map(p => `<option value="${p.i}">${esc(periodLabel(t, p))}${p.end < S.today ? ' (missed, logging late)' : ''}</option>`).join('')}</select></label>
+        <label class="field"><span>Date it was held</span><input type="date" name="date" value="${S.today}" max="${S.today}" required></label>
+        <label class="field"><span>Note (optional)</span><textarea name="note" placeholder="What you covered or agreed"></textarea></label>`,
+        `${cancel}<button class="btn primary">Log review</button>`, { name: 'logReview', data: { id: t.id } });
+    },
+    closeOut(d) {
+      const t = S.tracked.find(x => x.id === d.id), st = trackState(t);
+      modal('Close out this need.', `<p class="muted" style="margin:0 0 20px;font-size:14px">${esc(t.title)}. Tari then observes how you use it for one month before passing it to the Pillar Lead and HR.</p>
+        <div class="field"><span>1. Evidence</span><small>A certificate, a link or a document showing this was done.</small>
+          <div class="seg" style="margin-bottom:8px"><label><input type="radio" name="kind" value="File" checked><span>File</span></label><label><input type="radio" name="kind" value="Link"><span>Link</span></label></div>
+          <input name="evidence" required placeholder="Choose a file or paste a link"></div>
+        <div class="field"><span>2. Reviews</span>
+          <label class="check" style="padding-top:0"><input type="checkbox" name="allReviews" required><span>I confirm all ${st.total} ${t.cadence.toLowerCase()} reviews for this need were held.</span></label>
+          ${st.count < st.total ? `<small style="color:var(--warning)">Only ${st.count} of ${st.total} are logged here. Log the missing ones first, or explain them in your implementation note.</small>` : `<small>${st.count} of ${st.total} logged.</small>`}</div>
+        <label class="field"><span>3. Implementation</span><small>How do you intend to utilise these skills in the firm?</small><textarea name="implementation" required style="min-height:120px"></textarea></label>`,
+        `${cancel}<button class="btn primary">Submit to line manager</button>`, { name: 'closeOut', data: { id: t.id } });
+    },
+    skipObs(d) { const t = S.tracked.find(x => x.id === d.id); t.closeout.obsSkipped = true; commit('Observation month skipped', 'Demo only. In the product the line manager waits the full month.'); },
+    exportTracked() {
+      const head = ['Employee', 'Pillar', 'Line manager', 'Plan', 'Need type', 'Need', 'Intervention', 'Duration (months)', 'Review cadence', 'Start', 'End', 'Reviews required', 'Reviews logged', 'Stage'];
+      const rows = S.tracked.map(t => { const st = trackState(t), p = P(t.emp); return [p.name, p.pillar, P(p.manager).name, t.plan, t.type, t.title, t.intervention || '', t.duration, t.cadence, fmt(t.start), fmt(st.end), st.total, st.count, t.stage]; });
+      download('development-needs-tracking.csv', toCSV([['Development needs tracking · firmwide'], [`Exported ${fmt(S.today)} by ${P(me()).name} from pcl. One`], [], head, ...rows]), 'text/csv');
+      log('Downloaded development needs tracking (CSV)'); save(); ui.toast = { msg: 'Download started', sub: rows.length + ' needs' }; renderToast();
+    },
     addNeed(d) { needForm(d.emp); },
     editNeed(d) { needForm(d.emp, S.idp[d.emp].needs.find(n => n.id === d.id)); },
     removeNeed(d) {
@@ -919,8 +1166,8 @@
     exportIdp(d) {
       const f = ui.idpFilter;
       const ids = idpScope().filter(e => (!f.pillar || P(e).pillar === f.pillar) && (!f.status || S.idp[e].status === f.status));
-      const head = ['Employee', 'Grade', 'Pillar', 'Line manager', 'Status', 'Need type', 'Need', 'Description', 'Business or role function', 'Expected result', 'Intervention', 'How it will be measured'];
-      const rows = ids.flatMap(e => { const x = S.idp[e], p = P(e); return (x.needs.length ? x.needs : [{}]).map(n => [p.name, p.grade, p.pillar, P(p.manager).name, x.status, n.type || '', n.title || '', n.description || '', n.function || '', n.expected || '', n.intervention || '', n.measure || '']); });
+      const head = ['Employee', 'Grade', 'Pillar', 'Line manager', 'Status', 'Need type', 'Need', 'Duration (months)', 'Review cadence', 'Description', 'Business or role function', 'Expected result', 'Intervention', 'How it will be measured'];
+      const rows = ids.flatMap(e => { const x = S.idp[e], p = P(e); return (x.needs.length ? x.needs : [{}]).map(n => [p.name, p.grade, p.pillar, P(p.manager).name, x.status, n.type || '', n.title || '', n.duration || '', n.cadence || '', n.description || '', n.function || '', n.expected || '', n.intervention || '', n.measure || '']); });
       const meta = [[`Development plans · ${S.cycle.name}`], [`Filters: ${f.pillar || 'All pillars'} · ${f.status || 'All statuses'}`], [`Exported ${fmt(S.today)} by ${P(me()).name} from pcl. One`], []];
       const name = `development-plans-${(f.pillar || 'firmwide').toLowerCase().replace(/[^a-z]+/g, '-')}`;
       if (d.fmt === 'csv') download(name + '.csv', toCSV(meta.concat([head], rows)), 'text/csv');
@@ -1024,6 +1271,8 @@
       const emp = f.dataset.emp, x = S.idp[emp], type = fd.get('type');
       const err = m => { document.getElementById('need-err').textContent = m; };
       const n = { id: f.dataset.id || uid('n'), type, title: (fd.get('title') || '').trim(), description: (fd.get('description') || '').trim() };
+      if (type !== 'Not applicable') Object.assign(n, { duration: Number(fd.get('duration')), cadence: fd.get('cadence') });
+      if (type !== 'Not applicable' && CADENCE[n.cadence].months > n.duration) return err('The review cadence is longer than the duration. Choose a shorter cadence or a longer duration.');
       if (type === 'Developmental') Object.assign(n, { function: fd.get('function').trim(), expected: fd.get('expected').trim(), intervention: fd.get('intervention'), measure: fd.get('measure').trim() });
       if (type !== 'Not applicable' && (!n.title || !n.description)) return err('Add the need and why it is needed.');
       if (type === 'Developmental' && (!n.function || !n.expected || !n.measure)) return err('Developmental needs also need a function, an expected result and how it will be measured.');
@@ -1048,7 +1297,8 @@
       const emp = f.dataset.emp, x = S.idp[emp], dec = fd.get('decision'), note = fd.get('note').trim();
       if (dec !== 'Document' && !note) { document.getElementById('hr-err').textContent = 'Add a note so the manager or Pillar Lead knows why.'; return; }
       const who = ['employee', 'manager', 'pillarLead'];
-      if (dec === 'Document') { x.status = 'Documented'; x.documented = S.today; notify(who, `${P(emp).name}'s individual development plan has been documented with HR.`, '#/idp/' + emp); }
+      if (dec === 'Document') { x.status = 'Documented'; x.documented = S.today; notify(who, `${P(emp).name}'s individual development plan has been documented with HR.`, '#/idp/' + emp);
+        x.needs.filter(n => n.type !== 'Not applicable').forEach(n => S.tracked.push(Object.assign({}, n, { id: uid('t'), emp, plan: S.cycle.name, start: S.today, stage: 'In progress', reviews: [] }))); }
       if (dec === 'Tentative') { x.status = 'Tentative'; notify('manager', `HR has put ${P(emp).name}'s development plan in tentative: ${note}`, '#/idp/' + emp); }
       if (dec === 'Recommend') { x.status = 'Needs Changes'; x.hrNote = note; x.plNote = ''; notify('manager', `HR recommends a different approach for ${P(emp).name}: ${note}`, '#/idp/' + emp); }
       if (dec === 'Send back') { x.status = 'With Pillar Lead'; x.hrReturns++; x.hrReturnNote = note; notify('pillarLead', `HR sent back ${P(emp).name}'s development plan: ${note}`, '#/idp/' + emp); }
@@ -1056,6 +1306,54 @@
       x.history.push({ at: S.today, by: me(), what: `${dec === 'Document' ? 'Documented for planning' : dec === 'Send back' ? `Sent back to the Pillar Lead (${x.hrReturns} of ${S.settings.hrReturnLimit})` : dec}${note ? ': ' + note : ''}` });
       log(`HR decision on ${P(emp).name}'s development plan: ${dec}`);
       ui.modal = null; renderModal(); commit('Decision recorded', `Status is now ${x.status}.`);
+    },
+    logReview(fd, f) {
+      const t = S.tracked.find(x => x.id === f.dataset.id), p = Number(fd.get('p')), per = periods(t)[p];
+      t.reviews.push({ p, date: fd.get('date'), note: fd.get('note').trim(), late: per.end < S.today });
+      log(`Logged the ${periodLabel(t, per)} review for "${t.title}"`, t.emp);
+      notify('manager', `${P(t.emp).name} logged the ${periodLabel(t, per)} review for "${t.title}".`, '#/need/' + t.id);
+      ui.modal = null; renderModal(); const st = trackState(t);
+      commit('Review logged', st.canClose ? 'All reviews logged. You can close this need out.' : `${st.count} of ${st.total} logged.`);
+    },
+    closeOut(fd, f) {
+      const t = S.tracked.find(x => x.id === f.dataset.id);
+      t.stage = 'With line manager';
+      t.closeout = { submitted: S.today, evidence: fd.get('evidence').trim(), evidenceKind: fd.get('kind'), allReviews: !!fd.get('allReviews'), implementation: fd.get('implementation').trim() };
+      log(`Submitted a close-out for "${t.title}"`, t.emp);
+      notify('manager', `${P(t.emp).name} closed out "${t.title}". Your one-month observation runs to ${fmt(obsEnd(t))}.`, '#/need/' + t.id);
+      ui.modal = null; renderModal(); commit('Close-out submitted', `Tari observes for a month, until ${fmt(obsEnd(t))}.`);
+    },
+    lmAssess(fd, f) {
+      const t = S.tracked.find(x => x.id === f.dataset.id);
+      t.closeout.lm = { date: S.today, evidenceOk: !!fd.get('evidenceOk'), reviewsOk: !!fd.get('reviewsOk'), implemented: fd.get('implemented'), comment: fd.get('comment').trim() };
+      t.stage = 'With Pillar Lead';
+      log(`Assessed the close-out of "${t.title}" for ${P(t.emp).name}: ${t.closeout.lm.implemented === 'Yes' ? 'implemented' : 'not implemented'}`);
+      notify('pillarLead', `${P(t.emp).name}'s close-out of "${t.title}" is ready for your comment.`, '#/need/' + t.id);
+      commit('Submitted to the Pillar Lead');
+    },
+    plClose(fd, f) {
+      const t = S.tracked.find(x => x.id === f.dataset.id);
+      t.closeout.pl = { date: S.today, comment: fd.get('comment').trim() }; t.stage = 'With HR';
+      log(`Commented on the close-out of "${t.title}" for ${P(t.emp).name}`);
+      notify('hr', `${P(t.emp).name}'s close-out of "${t.title}" is ready for a decision.`, '#/need/' + t.id);
+      if (t.emp === 'e1') notify('employee', `Your development need "${t.title}" has been submitted to HR.`, '#/need/' + t.id);
+      commit('Submitted to HR');
+    },
+    hrClose(fd, f) {
+      const t = S.tracked.find(x => x.id === f.dataset.id), dec = fd.get('decision'), note = fd.get('note').trim();
+      if (dec === 'Not approved' && !note) { document.getElementById('hrc-err').textContent = 'Add a note on how HR will follow this up.'; return; }
+      t.closeout.hr = { date: S.today, decision: dec, note };
+      if (dec === 'Approved') {
+        t.stage = 'Closed out';
+        if (t.emp === 'e1') notify('employee', `Email: your development need "${t.title}" has been approved by HR and closed out.`, '#/need/' + t.id, true);
+        notify(['manager', 'pillarLead'], `HR approved and closed out "${t.title}" for ${P(t.emp).name}.`, '#/need/' + t.id);
+      } else {
+        t.stage = 'HR follow-up';
+        if (t.emp === 'e1') notify('employee', `Your development need "${t.title}" is with HR. HR will reach out to you.`, '#/need/' + t.id);
+        notify(['manager', 'pillarLead'], `HR did not approve the close-out of "${t.title}" for ${P(t.emp).name} and will follow up offline.`, '#/need/' + t.id);
+      }
+      log(`HR ${dec === 'Approved' ? 'approved and closed out' : 'did not approve'} "${t.title}" for ${P(t.emp).name}`);
+      commit(dec === 'Approved' ? 'Closed out' : 'Marked for HR follow-up', dec === 'Approved' ? `${first(t.emp)} has been emailed.` : `${first(t.emp)} only sees that HR will reach out.`);
     },
     closeAction(fd, f) {
       const a = S.actions.find(x => x.id === f.dataset.id);
@@ -1084,6 +1382,9 @@
       case 'checkin': return [viewCheckin(b), '#/checkins'];
       case 'appraisal': return [b ? viewAppraisal(b) : viewAppraisals(), is('employee') ? '#/appraisal/e1' : '#/appraisal'];
       case 'idp': return [b ? viewIdp(b) : viewIdps(), is('employee') ? '#/idp/e1' : '#/idp'];
+      case 'needs': return [viewNeeds(), is('employee') ? '#/idp/e1' : '#/needs'];
+      case 'need': return [viewNeed(b), is('employee') ? '#/idp/e1' : '#/needs'];
+      case 'planning': return [viewPlanning(), '#/planning'];
       case 'notifications': return [viewNotifications(), ''];
       case 'settings': return [viewSettings(), '#/settings'];
       case 'audit': return [viewAudit(), '#/audit'];
@@ -1122,6 +1423,12 @@
     if (t.id === 'persona') { S.persona = t.value; save(); location.hash = '#/home'; render(); window.scrollTo(0, 0); return; }
     if (t.id === 'f-pillar') { ui.idpFilter.pillar = t.value; render(); return; }
     if (t.id === 'f-status') { ui.idpFilter.status = t.value; render(); return; }
+    if (t.id === 'f-need') { ui.needFilter = t.value; render(); return; }
+    if ((t.name === 'duration' || t.name === 'cadence') && t.closest('form[data-form="need"]')) {
+      const f = t.closest('form'), n = reviewsNeeded(f.duration.value, f.cadence.value);
+      document.getElementById('need-reviews').textContent = CADENCE[f.cadence.value].months > Number(f.duration.value) ? 'The cadence is longer than the duration.' : `That is ${n} reviews the employee must log before closing it out.`;
+      return;
+    }
     if (t.classList.contains('act-status')) {
       const a = S.actions.find(x => x.id === t.dataset.id);
       if (t.value === 'Closed - no longer required') {
