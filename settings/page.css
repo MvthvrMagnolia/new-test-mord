@@ -1,0 +1,17 @@
+/* Page layout only. Colours, sizes and fonts come from pclone-tokens.css and pclone-bundle.css. */
+body { background: var(--bg); }
+.st-shell { display: flex; min-height: 100vh; }
+.st-side { flex: none; position: sticky; top: 0; height: 100vh; }
+.st-side > .pc-side { height: 100%; }
+.st-main { flex: 1; min-width: 0; max-width: 720px; padding: var(--space-10); display: flex; flex-direction: column; gap: var(--space-8); }
+.st-mobile-logo { display: none; }
+.st-block { display: flex; flex-direction: column; gap: var(--space-4); padding-top: var(--space-8); border-top: 1px solid var(--line); }
+.st-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; }
+.st-form { display: flex; flex-direction: column; gap: var(--space-4); max-width: 420px; }
+.st-actions { display: flex; gap: var(--space-3); flex-wrap: wrap; }
+.st-muted { color: var(--ink-muted); font-size: 14px; line-height: 20px; margin: 0; }
+@media (max-width: 767px) {
+  .st-side { display: none; }
+  .st-main { padding: var(--space-6) 16px; gap: var(--space-6); }
+  .st-mobile-logo { display: block; }
+}
