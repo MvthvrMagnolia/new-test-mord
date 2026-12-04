@@ -3,20 +3,17 @@ body { background: var(--bg); }
 .st-shell { display: flex; min-height: 100vh; }
 .st-side { flex: none; position: sticky; top: 0; height: 100vh; }
 .st-side > .pc-side { height: 100%; }
-.st-main { flex: 1; min-width: 0; max-width: 960px; padding: var(--space-10); }
-.st-mobile-logo { display: none; margin-bottom: var(--space-6); }
-.st-list { margin-top: var(--space-10); border-top: 1px solid var(--line); }
-.st-item { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: var(--space-10); padding: var(--space-8) 0; border-bottom: 1px solid var(--line); }
-.st-item h2 { margin: 0; font: 600 18px/26px var(--font-display); color: var(--ink); }
-.st-item p { margin: var(--space-1) 0 0; color: var(--ink-muted); font-size: 14px; line-height: 20px; }
-.st-ctl { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-4); max-width: 420px; }
-.st-ctl > * { width: 100%; }
-.st-ctl > .pc-btn, .st-actions { width: auto; }
-.st-actions { display: flex; gap: var(--space-3); }
+.st-main { flex: 1; min-width: 0; max-width: 960px; padding: var(--space-10); display: flex; flex-direction: column; gap: var(--space-8); }
+.st-mobile-logo { display: none; }
+.st-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-6); }
+.st-cards > .pc-card { text-align: left; width: 100%; }
+.st-open { display: inline-flex; align-items: center; gap: var(--space-2); font: 500 14px/20px var(--font-display); color: var(--ink); }
+.st-form { display: flex; flex-direction: column; gap: var(--space-4); max-width: 420px; }
+.st-actions { display: flex; gap: var(--space-3); margin-top: var(--space-2); }
 .st-note { color: var(--ink-muted); font-size: 14px; line-height: 20px; margin: 0; }
-@media (max-width: 1023px) { .st-item { grid-template-columns: 1fr; gap: var(--space-4); } }
 @media (max-width: 767px) {
   .st-side { display: none; }
-  .st-main { padding: var(--space-6) 16px; }
+  .st-main { padding: var(--space-6) 16px; gap: var(--space-6); }
   .st-mobile-logo { display: block; }
+  .st-cards { grid-template-columns: 1fr; }
 }
