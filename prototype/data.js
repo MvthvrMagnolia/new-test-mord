@@ -33,10 +33,10 @@ window.SEED = {
       measurement: 'Monthly sales report from the CRM', keyActions: ['Weekly pipeline review', 'Two new public sector leads a month'], timeline: 'Monthly',
       kind: 'rate', unit: 'naira', targetValue: 50000000, source: 'CRM', sourceRefreshed: '2026-12-02',
       updates: [
-        { id: 'u1', date: '2026-07-31', by: 'e1', value: 46000000, note: 'Two renewals closed.', blocker: '', next: 'Chase the FCT proposal.' },
-        { id: 'u2', date: '2026-08-31', by: 'e1', value: 41000000, note: 'One renewal moved to September.', blocker: '', next: 'Close the September renewal.' },
-        { id: 'u3', date: '2026-09-30', by: 'e1', value: 38000000, note: 'Ministry deal slipped.', blocker: 'Waiting on a budget release.', next: 'Meet the procurement lead.' },
-        { id: 'u4', date: '2026-10-31', by: 'e1', value: 33000000, note: 'Two public sector deals moved to Q1.', blocker: 'No access to the Ministry of Finance procurement lead.', next: 'Ask Tari for an introduction.' },
+        { id: 'u1', date: '2026-07-31', by: 'e1', value: 46000000, blocker: '', next: 'Chase the FCT proposal.' },
+        { id: 'u2', date: '2026-08-31', by: 'e1', value: 41000000, blocker: '', next: 'Close the September renewal.' },
+        { id: 'u3', date: '2026-09-30', by: 'e1', value: 38000000, blocker: 'Waiting on a budget release.', next: 'Meet the procurement lead.' },
+        { id: 'u4', date: '2026-10-31', by: 'e1', value: 33000000, blocker: 'No access to the Ministry of Finance procurement lead.', next: 'Ask Tari for an introduction.' },
       ],
       evidence: [
         { id: 'v1', title: 'CRM pipeline report, October', kind: 'system', source: 'CRM', addedBy: 'system', date: '2026-11-01', status: 'Accepted' },
@@ -47,8 +47,8 @@ window.SEED = {
       measurement: 'Quarterly client satisfaction survey', keyActions: [], timeline: 'Quarterly',
       kind: 'rate', unit: 'percent', targetValue: 85, source: 'Client survey',
       updates: [
-        { id: 'u5', date: '2026-09-30', by: 'e1', value: 86, note: 'Q3 survey closed at 86%.', blocker: '', next: 'Follow up the two neutral scores.' },
-        { id: 'u6', date: '2026-11-20', by: 'e1', value: 88, note: 'Interim pulse across my four accounts.', blocker: '', next: 'Q4 survey goes out on 8 December.' },
+        { id: 'u5', date: '2026-09-30', by: 'e1', value: 86, blocker: '', next: 'Follow up the two neutral scores.' },
+        { id: 'u6', date: '2026-11-20', by: 'e1', value: 88, blocker: '', next: 'Q4 survey goes out on 8 December.' },
       ],
       evidence: [
         { id: 'v3', title: 'Q3 client satisfaction results.xlsx', kind: 'file', source: 'Upload', addedBy: 'e1', date: '2026-10-02', status: 'Accepted' },
@@ -58,8 +58,8 @@ window.SEED = {
       measurement: 'Release log signed off by the product owner', keyActions: ['Agree release scope at the start of each quarter'], timeline: 'Quarterly',
       kind: 'cumulative', unit: 'count', targetValue: 4, periodStart: '2026-10-01', periodEnd: '2026-12-31', source: 'Release log',
       updates: [
-        { id: 'u7', date: '2026-09-30', by: 'e1', value: 4, note: 'Q3 closed with four releases.', blocker: '', next: 'Agree Q4 scope.', period: 'Q3' },
-        { id: 'u8', date: '2026-11-20', by: 'e1', value: 2, note: 'R3.2 and R3.3 shipped.', blocker: 'R3.4 waits on client test data.', next: 'Ship R3.4 by 12 December.' },
+        { id: 'u7', date: '2026-09-30', by: 'e1', value: 4, blocker: '', next: 'Agree Q4 scope.', period: 'Q3' },
+        { id: 'u8', date: '2026-11-20', by: 'e1', value: 2, blocker: 'R3.4 waits on client test data.', next: 'Ship R3.4 by 12 December.' },
       ],
       evidence: [
         { id: 'v5', title: 'Release log, R3.2', kind: 'link', source: 'Jira', addedBy: 'e1', date: '2026-10-28', status: 'Accepted' },
@@ -125,45 +125,48 @@ window.SEED = {
   idp: {
     e1: { status: 'Draft', needs: [], history: [], hrReturns: 0 },
     e2: { status: 'With Pillar Lead', submitted: '2026-12-02', hrReturns: 0, needs: [
-        { id: 'n1', type: 'Developmental', title: 'Advanced Excel and financial modelling', description: 'Pricing models still need an analyst to check them.', duration: 6, cadence: 'Monthly',
+        { id: 'n1', type: 'Developmental', title: 'Advanced Excel and financial modelling', description: 'Pricing models still need an analyst to check them.', cadence: 'Monthly',
           function: 'Finance', expected: 'Builds client pricing models without analyst support', intervention: 'Training', measure: 'Certificate, then one client model reviewed by the line manager' },
-        { id: 'n2', type: 'Support', title: 'Second monitor', description: 'Model reviews are slow on a single laptop screen.', duration: 1, cadence: 'Weekly' }],
+        { id: 'n2', type: 'Support', title: 'Second monitor', description: 'Model reviews are slow on a single laptop screen.', cadence: 'Weekly' }],
       history: [{ at: '2026-12-02', by: 'm1', what: 'Submitted to the Pillar Lead' }] },
     e3: { status: 'Needs Changes', submitted: '2026-11-28', hrReturns: 0, plNote: 'Be specific about the coaching goal and how we will measure it.', needs: [
-        { id: 'n3', type: 'Developmental', title: 'Presentation skills', description: 'Needs more confidence in client meetings.', duration: 3, cadence: 'Fortnightly',
+        { id: 'n3', type: 'Developmental', title: 'Presentation skills', description: 'Needs more confidence in client meetings.', cadence: 'Fortnightly',
           function: 'Client delivery', expected: 'Better presentations', intervention: 'Coaching', measure: 'Feedback' }],
       history: [{ at: '2026-11-28', by: 'm1', what: 'Submitted to the Pillar Lead' }, { at: '2026-12-01', by: 'pl1', what: 'Sent back: Be specific about the coaching goal and how we will measure it.' }] },
     e4: { status: 'Draft', needs: [], history: [], hrReturns: 0 },
     e5: { status: 'With HR', submitted: '2026-11-21', hrReturns: 0, needs: [
-        { id: 'n4', type: 'Developmental', title: 'AWS Solutions Architect Associate', description: 'Leads the platform build for two clients.', duration: 6, cadence: 'Monthly',
+        { id: 'n4', type: 'Developmental', title: 'AWS Solutions Architect Associate', description: 'Leads the platform build for two clients.', cadence: 'Monthly',
           function: 'Platforms', expected: 'Designs client cloud estates without external architects', intervention: 'Certification', measure: 'Passes the certification exam by Q2 2027' }],
       history: [{ at: '2026-11-21', by: 'x1', what: 'Submitted to the Pillar Lead' }, { at: '2026-11-24', by: 'pl2', what: 'Approved and sent to HR' }] },
     e6: { status: 'With HR', submitted: '2026-11-25', hrReturns: 0, needs: [
-        { id: 'n5', type: 'Support', title: 'Lighter client load during certification study', description: 'Two client projects at once through January.', duration: 2, cadence: 'Fortnightly' }],
+        { id: 'n5', type: 'Support', title: 'Lighter client load during certification study', description: 'Two client projects at once through January.', cadence: 'Fortnightly' }],
       history: [{ at: '2026-11-25', by: 'x1', what: 'Submitted to the Pillar Lead' }, { at: '2026-11-27', by: 'pl2', what: 'Approved and sent to HR' }] },
     e7: { status: 'Documented', submitted: '2026-11-10', documented: '2026-11-19', hrReturns: 0, needs: [
-        { id: 'n6', type: 'Developmental', title: 'Mentoring from a transformation partner', description: 'Moving into engagement management next year.', duration: 12, cadence: 'Quarterly',
+        { id: 'n6', type: 'Developmental', title: 'Mentoring from a transformation partner', description: 'Moving into engagement management next year.', cadence: 'Quarterly',
           function: 'Engagement management', expected: 'Runs a mid-size transformation engagement end to end', intervention: 'Mentoring', measure: 'Engagement review at the end of H1 2027' }],
       history: [{ at: '2026-11-10', by: 'x2', what: 'Submitted to the Pillar Lead' }, { at: '2026-11-12', by: 'pl3', what: 'Approved and sent to HR' }, { at: '2026-11-19', by: 'hr1', what: 'Documented for planning' }] },
   },
 
-  // Phase 4 needs being worked on, from plans HR has already documented. The clock starts when HR documents the plan.
-  // Stages: In progress → With line manager (1-month observation) → With Pillar Lead → With HR → Closed out | HR follow-up.
+  // Phase 4 needs from documented plans. HR sets each need's duration; the line manager, then the Pillar Lead, approve it.
+  // The clock and the review ticks start when the Pillar Lead approves.
+  // Stages: Duration to set → Duration with line manager → Duration with Pillar Lead → In progress
+  //   → With line manager (1-month observation) → With Pillar Lead → With HR → Closed out | HR follow-up.
+  // Extensions: line manager requests → Pillar Lead approves → HR extends.
   tracked: [
     { id: 't1', emp: 'e1', plan: 'H1 2026', type: 'Developmental', title: 'Advanced Excel and financial modelling', description: 'Pricing models needed an analyst to check them.',
       function: 'Finance', expected: 'Builds client pricing models without analyst support', intervention: 'Training', measure: 'Certificate, then one client model reviewed by the line manager',
       duration: 6, cadence: 'Monthly', start: '2026-06-01', stage: 'In progress',
-      reviews: [{ p: 0, date: '2026-06-26' }, { p: 1, date: '2026-07-24' }, { p: 2, date: '2026-08-28', note: 'Module 3 done. Exam booked.' }, { p: 3, date: '2026-09-25' }, { p: 4, date: '2026-10-30', note: 'Passed the exam.' }, { p: 5, date: '2026-11-27', note: 'Built the FCT pricing model alone.' }] },
+      reviews: [{ p: 0, date: '2026-06-26' }, { p: 1, date: '2026-07-24' }, { p: 2, date: '2026-08-28' }, { p: 3, date: '2026-09-25' }, { p: 4, date: '2026-10-30' }, { p: 5, date: '2026-11-27' }] },
     { id: 't2', emp: 'e1', plan: 'H1 2026', type: 'Developmental', title: 'Stakeholder management coaching', description: 'Senior client stakeholders were escalating past her.',
       function: 'Client delivery', expected: 'Handles director-level client conversations without escalation', intervention: 'Coaching', measure: 'No escalations past Funke for two quarters',
       duration: 12, cadence: 'Quarterly', start: '2026-03-02', stage: 'In progress',
-      reviews: [{ p: 0, date: '2026-04-10' }, { p: 1, date: '2026-07-03', note: 'Coach says confidence is up.' }, { p: 2, date: '2026-10-02' }] },
+      reviews: [{ p: 0, date: '2026-04-10' }, { p: 1, date: '2026-07-03' }, { p: 2, date: '2026-10-02' }] },
     { id: 't3', emp: 'e1', plan: 'H1 2026', type: 'Support', title: 'CRM licence upgrade', description: 'Needed the forecasting module for pipeline reviews.',
       duration: 1, cadence: 'Weekly', start: '2026-02-02', stage: 'Closed out',
       reviews: [{ p: 0, date: '2026-02-06' }, { p: 1, date: '2026-02-13' }, { p: 2, date: '2026-02-20' }, { p: 3, date: '2026-02-27' }],
       closeout: { submitted: '2026-03-02', evidence: 'CRM licence confirmation.pdf', allReviews: true, implementation: 'Weekly forecast now goes to Tari every Monday.',
         lm: { date: '2026-04-02', evidenceOk: true, reviewsOk: true, implemented: 'Yes', comment: 'Forecasts are on time every week.' },
-        pl: { date: '2026-04-06', comment: 'Good.' }, hr: { date: '2026-04-09', decision: 'Approved', note: '' } } },
+        pl: { date: '2026-04-06', comment: 'Good.' }, hr: { date: '2026-04-09', decision: 'Approved' } } },
     { id: 't4', emp: 'e2', plan: 'H1 2026', type: 'Developmental', title: 'Presentation skills coaching', description: 'Nervous presenting findings to client boards.',
       function: 'Client delivery', expected: 'Presents steering committee updates alone', intervention: 'Coaching', measure: 'Two steering committee presentations rated good by the engagement lead',
       duration: 3, cadence: 'Monthly', start: '2026-07-01', stage: 'With line manager',
@@ -196,16 +199,34 @@ window.SEED = {
         pl: { date: '2026-08-20', comment: 'Agree with Tari. HR should follow this up.' } } },
     { id: 't9', emp: 'e5', plan: 'H1 2026', type: 'Developmental', title: 'Product management fundamentals', description: 'Moving from delivery into product ownership.',
       function: 'Platforms', expected: 'Owns the backlog for one client platform', intervention: 'Training', measure: 'Backlog review by the Pillar Lead',
-      duration: 9, cadence: 'Monthly', start: '2026-05-04', stage: 'In progress',
-      reviews: [0, 1, 2, 3, 4, 5].map(p => ({ p, date: '2026-' + String(5 + p).padStart(2, '0') + '-28' })) },
+      duration: 6, cadence: 'Monthly', start: '2026-05-04', stage: 'In progress',
+      reviews: [0, 1, 2, 3, 4].map(p => ({ p, date: '2026-' + String(5 + p).padStart(2, '0') + '-28' })) },
     { id: 't10', emp: 'e6', plan: 'H1 2026', type: 'Support', title: 'Analytics workstation', description: 'Laptop cannot run the modelling tools.',
-      duration: 2, cadence: 'Fortnightly', start: '2026-10-05', stage: 'In progress', reviews: [{ p: 0, date: '2026-10-16' }, { p: 1, date: '2026-10-30' }] },
+      duration: 2, cadence: 'Fortnightly', start: '2026-10-05', stage: 'In progress', reviews: [{ p: 0, date: '2026-10-16' }, { p: 1, date: '2026-10-30' }, { p: 2, date: '2026-11-13' }],
+      ext: { months: 1, reason: 'The supplier has moved delivery to mid-December. Segun is still on the old laptop.', by: 'x1', date: '2026-11-26', stage: 'With HR', pl: { by: 'pl2', date: '2026-11-28', comment: 'Agreed. One month is enough.' } } },
     { id: 't11', emp: 'e7', plan: 'H1 2026', type: 'Developmental', title: 'Facilitation masterclass', description: 'Leading client workshops next year.',
       function: 'Strategy', expected: 'Runs client strategy workshops alone', intervention: 'Training', measure: 'Two workshops rated good by clients',
       duration: 12, cadence: 'Quarterly', start: '2026-02-02', stage: 'In progress', reviews: [{ p: 0, date: '2026-04-20' }, { p: 1, date: '2026-07-15' }, { p: 2, date: '2026-10-21' }] },
+    // Waiting for HR to set the duration.
+    { id: 't12', emp: 'e1', plan: 'H1 2026', type: 'Developmental', title: 'Proposal writing', description: 'Proposals need heavy edits before they go to clients.', created: '2026-12-01',
+      function: 'Business development', expected: 'Writes client-ready proposal sections first time', intervention: 'Training', measure: 'Two proposals submitted with no structural edits from the line manager',
+      duration: null, cadence: 'Monthly', start: null, stage: 'Duration to set', reviews: [], setup: {} },
+    { id: 't13', emp: 'e7', plan: 'H2 2026', type: 'Developmental', title: 'Mentoring from a transformation partner', description: 'Moving into engagement management next year.', created: '2026-11-19',
+      function: 'Engagement management', expected: 'Runs a mid-size transformation engagement end to end', intervention: 'Mentoring', measure: 'Engagement review at the end of H1 2027',
+      duration: null, cadence: 'Quarterly', start: null, stage: 'Duration to set', reviews: [], setup: {} },
+    // HR has set it; the line manager approves next.
+    { id: 't14', emp: 'e4', plan: 'H1 2026', type: 'Developmental', title: 'Data visualisation', description: 'Client dashboards are hard to read.', created: '2026-11-24',
+      function: 'Data and analytics', expected: 'Builds clear client dashboards without design help', intervention: 'Training', measure: 'Certificate and one client dashboard reviewed by the line manager',
+      duration: 3, cadence: 'Monthly', start: null, stage: 'Duration with line manager', reviews: [], setup: { hr: { by: 'hr1', date: '2026-12-01', duration: 3 } } },
+    // The line manager has approved; the Pillar Lead approves next.
+    { id: 't15', emp: 'e3', plan: 'H1 2026', type: 'Support', title: 'Mentor for client meetings', description: 'Freezes when clients push back.', created: '2026-11-20',
+      duration: 2, cadence: 'Fortnightly', start: null, stage: 'Duration with Pillar Lead', reviews: [], setup: { hr: { by: 'hr1', date: '2026-11-26', duration: 2 }, lm: { by: 'm1', date: '2026-11-30' } } },
   ],
 
   notifications: [
+    { id: 'nt7', to: 'hr', date: '2026-12-01', text: 'Set a duration for Funke Ajayi\'s need "Proposal writing".', link: '#/need/t12' },
+    { id: 'nt8', to: 'manager', date: '2026-12-01', text: 'HR set 3 months for Amaka Obi\'s need "Data visualisation". Please approve it.', link: '#/need/t14' },
+    { id: 'nt9', to: 'pillarLead', date: '2026-11-30', text: 'Approve the duration for Ibrahim Musa\'s need "Mentor for client meetings".', link: '#/need/t15' },
     { id: 'nt1', to: 'employee', date: '2026-11-14', text: 'Your November check-in has been recorded. Please acknowledge it.', link: '#/checkin/c5' },
     { id: 'nt2', to: 'employee', date: '2026-11-12', text: 'Tari asked a question about your evidence "Ministry of Finance proposal.pdf".', link: '#/goal/k1' },
     { id: 'nt3', to: 'manager',  date: '2026-11-29', text: 'Support action overdue: introduce Funke to the Ministry of Finance procurement lead.', link: '#/checkin/c5' },

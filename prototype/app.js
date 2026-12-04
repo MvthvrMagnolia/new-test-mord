@@ -2,14 +2,14 @@
  * No framework, no build. State lives in localStorage so a demo survives a refresh; "Reset demo" restores the seed. */
 (function () {
   'use strict';
-  const KEY = 'pclone-prototype-v2';
+  const KEY = 'pclone-prototype-v3';
   const clone = o => JSON.parse(JSON.stringify(o));
   let S = load();
   const ui = { modal: null, toast: null, idpFilter: { pillar: '', status: '' }, needFilter: '' };
 
   function load() {
     try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v === 2) return s; } catch (e) { /* private mode */ }
-    return Object.assign({ v: 2, persona: 'employee', seen: {} }, clone(window.SEED));
+    return Object.assign({ v: 3, persona: 'employee', seen: {} }, clone(window.SEED));
   }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* ignore */ } }
 
@@ -214,8 +214,13 @@
     }
     if (persona === S.persona) S.tracked.filter(t => canSeeNeed(t) && needAction(t)).forEach(t => {
       const a = needAction(t), st = trackState(t), nm = P(t.emp).name;
-      if (a === 'Close out') add('ok', 'sprout', `Close out "${t.title}"`, `All ${st.total} reviews logged. Attach your evidence and implementation plan.`, '#/need/' + t.id);
-      if (a === 'Log review') add('', 'sprout', `Log your review for "${t.title}"`, `${st.open.map(p => periodLabel(t, p)).join(', ')} · ${st.count} of ${st.total} logged`, '#/need/' + t.id);
+      if (a === 'Close out') add('ok', 'sprout', `Close out "${t.title}"`, `All ${st.total} reviews ticked. Attach your evidence and implementation plan.`, '#/need/' + t.id);
+      if (a === 'Tick review') add('', 'sprout', `Tick your review for "${t.title}"`, `${st.open.map(p => periodLabel(t, p)).join(', ')} · ${st.count} of ${st.total} ticked`, '#/need/' + t.id);
+      if (a === 'Set duration') add('warn', 'cal', `Set a duration for ${nm}'s need`, `"${t.title}", reviewed ${t.cadence.toLowerCase()}.${t.setup.returned ? ' Sent back: ' + t.setup.returned.note : ''}`, '#/need/' + t.id);
+      if (a === 'Approve duration') add('info', 'cal', `Approve the duration for ${nm}'s need`, `"${t.title}": HR set ${monthsTxt(t.duration)}, reviewed ${t.cadence.toLowerCase()}.`, '#/need/' + t.id);
+      if (a === 'Review extension') add('info', 'clock', `Extension requested for ${nm}`, `"${t.title}": ${monthsTxt(t.ext.months)} more. ${t.ext.reason}`, '#/need/' + t.id);
+      if (a === 'Extend') add('info', 'clock', `Extend ${nm}'s need`, `"${t.title}": ${monthsTxt(t.ext.months)} more, approved by the Pillar Lead.`, '#/need/' + t.id);
+      if (a === 'Ended: extend?') add('warn', 'clock', `${nm}'s need ended without a close-out`, `"${t.title}" ended ${fmt(st.end)}. Request an extension or ask ${first(t.emp)} to close it out.`, '#/need/' + t.id);
       if (a === 'Assess close-out') add('info', 'sprout', `Assess ${nm}'s close-out`, `"${t.title}". ${t.closeout.obsSkipped ? 'Observation skipped for the demo.' : 'The one-month observation ended ' + fmt(obsEnd(t)) + '.'}`, '#/need/' + t.id);
       if (a === 'Add your comment') add('info', 'sprout', `Comment on ${nm}'s close-out`, `"${t.title}". Line manager: ${t.closeout.lm.implemented === 'Yes' ? 'implemented' : 'not implemented'}.`, '#/need/' + t.id);
       if (a === 'Record decision') add('info', 'sprout', `Decide on ${nm}'s close-out`, `"${t.title}". ${P(t.emp).pillar}.`, '#/need/' + t.id);
@@ -707,7 +712,7 @@
         <div><dt>Type of intervention</dt><dd>${esc(n.intervention)}</dd></div><div><dt>How it will be measured</dt><dd>${esc(n.measure)}</dd></div></dl>` : '';
     return `<div class="need"><div class="need-top"><div><div class="badge-row">${badge(n.type + (n.type === 'Not applicable' ? '' : ' need'), n.type === 'Developmental' ? 'dark' : n.type === 'Support' ? 'info' : '')}</div>
         <div class="t" style="margin-top:8px">${esc(n.title || 'No development need this cycle')}</div><p class="muted">${esc(n.description)}</p>
-        ${n.duration ? `<p style="font:500 14px/20px var(--display);margin-top:8px">${ic('cal', 'sm')} ${monthsTxt(n.duration)}, reviewed ${String(n.cadence).toLowerCase()} · ${reviewsNeeded(n.duration, n.cadence)} reviews</p>` : ''}</div>
+        ${n.cadence ? `<p style="font:500 14px/20px var(--display);margin-top:8px">${ic('cal', 'sm')} Reviewed ${String(n.cadence).toLowerCase()} · HR sets the duration</p>` : ''}</div>
         ${canEdit ? `<div class="btn-row"><button class="btn sm" data-act="editNeed" data-emp="${emp}" data-id="${n.id}">Edit</button><button class="btn sm ghost" data-act="removeNeed" data-emp="${emp}" data-id="${n.id}" aria-label="Remove">${ic('x', 'sm')}</button></div>` : ''}</div>${specs}</div>`;
   }
   function viewIdp(emp) {
@@ -749,7 +754,11 @@
   const addM = (s, n) => { const d = d8(s), day = d.getUTCDate(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + n); const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate(); d.setUTCDate(Math.min(day, last)); return isoOf(d); };
   const addD = (s, n) => { const d = d8(s); d.setUTCDate(d.getUTCDate() + n); return isoOf(d); };
   const monthsTxt = n => n + (Number(n) === 1 ? ' month' : ' months');
-  const needEnd = t => addD(addM(t.start, t.duration), -1);
+  const needEnd = t => t.start ? addD(addM(t.start, t.duration), -1) : '';
+  const SETUP = ['Duration to set', 'Duration with line manager', 'Duration with Pillar Lead'];
+  const inSetup = t => SETUP.includes(t.stage);
+  const extMonths = t => (t.extensions || []).filter(x => x.hr).reduce((n, x) => n + x.hr.months, 0);
+  const durTxt = t => t.duration ? monthsTxt(t.duration) + (extMonths(t) ? ` (incl. ${monthsTxt(extMonths(t))} extension)` : '') : 'Not set';
   function periods(t) {
     const c = CADENCE[t.cadence], end = needEnd(t), out = [];
     for (let i = 0; i < 200; i++) {
@@ -768,6 +777,7 @@
     return `${short(p.start)}–${short(p.end)}`;
   }
   function trackState(t) {
+    if (!t.start) return { ps: [], logged: new Set(), count: 0, total: t.duration ? reviewsNeeded(t.duration, t.cadence) : 0, end: '', current: null, missed: [], open: [], ended: false, daysLeft: 0, canClose: false };
     const ps = periods(t), logged = new Set(t.reviews.map(r => r.p)), end = needEnd(t);
     const current = ps.find(p => p.start <= S.today && S.today <= p.end);
     const missed = ps.filter(p => p.end < S.today && !logged.has(p.i));
@@ -778,10 +788,10 @@
   }
   const obsEnd = t => addM(t.closeout.submitted, 1);
   const obsOver = t => !!t.closeout.obsSkipped || S.today >= obsEnd(t);
-  const STAGE_TONE = { 'In progress': 'info', 'With line manager': 'info', 'With Pillar Lead': 'info', 'With HR': 'info', 'Closed out': 'success', 'HR follow-up': 'warning',
+  const STAGE_TONE = { 'Duration to set': 'warning', 'Duration with line manager': 'warning', 'Duration with Pillar Lead': 'warning', 'Being set up': '', 'In progress': 'info', 'With line manager': 'info', 'With Pillar Lead': 'info', 'With HR': 'info', 'Closed out': 'success', 'HR follow-up': 'warning',
     'Close-out submitted': 'info', 'Submitted to HR': 'info' };
   // What the employee sees. Line manager, Pillar Lead and HR comments never reach them.
-  const empStage = t => ({ 'In progress': 'In progress', 'With line manager': 'Close-out submitted', 'With Pillar Lead': 'Close-out submitted', 'With HR': 'Submitted to HR', 'HR follow-up': 'Submitted to HR', 'Closed out': 'Closed out' }[t.stage]);
+  const empStage = t => inSetup(t) ? 'Being set up' : ({ 'In progress': 'In progress', 'With line manager': 'Close-out submitted', 'With Pillar Lead': 'Close-out submitted', 'With HR': 'Submitted to HR', 'HR follow-up': 'Submitted to HR', 'Closed out': 'Closed out' }[t.stage]);
   function stageBadgeT(t) {
     if (is('employee')) { const s = empStage(t); return badge(s, STAGE_TONE[s], s === 'Closed out' ? 'check' : null); }
     if (t.stage === 'With line manager' && !obsOver(t)) return badge('Observation until ' + short(obsEnd(t)), '', 'clock');
@@ -794,27 +804,41 @@
     return true;
   }
   function needAction(t) {
+    if (is('hr') && t.stage === 'Duration to set') return 'Set duration';
+    if (is('manager') && t.stage === 'Duration with line manager') return 'Approve duration';
+    if (is('pillarLead') && t.stage === 'Duration with Pillar Lead') return 'Approve duration';
+    if (is('pillarLead') && t.ext && t.ext.stage === 'With Pillar Lead') return 'Review extension';
+    if (is('hr') && t.ext && t.ext.stage === 'With HR') return 'Extend';
+    if (is('manager') && t.stage === 'In progress' && !t.ext && trackState(t).ended) return 'Ended: extend?';
     if (is('manager') && t.stage === 'With line manager' && obsOver(t)) return 'Assess close-out';
     if (is('pillarLead') && t.stage === 'With Pillar Lead') return 'Add your comment';
     if (is('hr') && t.stage === 'With HR') return 'Record decision';
-    if (is('employee') && t.emp === 'e1') { const st = trackState(t); if (st.canClose) return 'Close out'; if (t.stage === 'In progress' && st.open.length) return 'Log review'; }
+    if (is('employee') && t.emp === 'e1') { const st = trackState(t); if (st.canClose) return 'Close out'; if (t.stage === 'In progress' && st.open.length) return 'Tick review'; }
     return '';
   }
-  function ticks(t, st) {
-    return `<div class="ticks" aria-label="${st.count} of ${st.total} reviews logged">${st.ps.map(p => {
+  function ticks(t, st, live) {
+    // On the need page the employee ticks a review off directly. Ticking is all that is needed: no notes.
+    const can = live && is('employee') && t.emp === 'e1' && t.stage === 'In progress';
+    return `<div class="ticks" aria-label="${st.count} of ${st.total} reviews ticked">${st.ps.map(p => {
       const done = st.logged.has(p.i), cls = done ? 'done' : p.end < S.today ? 'missed' : p.start <= S.today ? 'now' : '';
-      return `<div class="tick ${cls}" title="${esc(periodLabel(t, p))}: ${done ? 'review held' : cls === 'missed' ? 'not logged' : cls === 'now' ? 'due now' : 'upcoming'}"><span>${esc(periodLabel(t, p))}</span>${done ? ic('check', 'sm') : cls === 'missed' ? ic('x', 'sm') : cls === 'now' ? ic('clock', 'sm') : ''}</div>`; }).join('')}</div>`;
+      const r = done && t.reviews.find(x => x.p === p.i);
+      const label = `${esc(periodLabel(t, p))}: ${done ? 'review held, ticked ' + fmt(r.date) : cls === 'missed' ? 'not ticked' : cls === 'now' ? 'due now' : 'upcoming'}`;
+      const inner = `<span>${esc(periodLabel(t, p))}</span>${done ? ic('check', 'sm') : cls === 'missed' ? ic('x', 'sm') : cls === 'now' ? ic('clock', 'sm') : ''}`;
+      return can && p.start <= S.today
+        ? `<button type="button" class="tick ${cls} can" data-act="tickReview" data-id="${t.id}" data-p="${p.i}" aria-pressed="${done}" title="${label}. ${done ? 'Click to untick' : 'Click to tick'}">${inner}</button>`
+        : `<div class="tick ${cls}" title="${label}">${inner}</div>`; }).join('')}</div>`;
   }
   function trackedCard(t) {
     const st = trackState(t), act = needAction(t);
     return `<a class="need need-link" href="#/need/${t.id}"><div class="need-top"><div><div class="badge-row">${badge(t.type + ' need', t.type === 'Developmental' ? 'dark' : 'info')}${stageBadgeT(t)}</div>
-        <div class="t" style="margin-top:8px">${esc(t.title)}</div><p class="muted">${monthsTxt(t.duration)}, reviewed ${t.cadence.toLowerCase()} · ${fmt(t.start)} to ${fmt(st.end)} · ${st.count} of ${st.total} reviews logged</p></div>
+        <div class="t" style="margin-top:8px">${esc(t.title)}</div><p class="muted">${inSetup(t) ? (is('employee') ? `Reviewed ${t.cadence.toLowerCase()}. HR is setting the duration; your review ticks appear once it is approved.` : `Reviewed ${t.cadence.toLowerCase()} · duration ${t.duration ? monthsTxt(t.duration) + ', awaiting approval' : 'not set yet'}`)
+          : `${durTxt(t)}, reviewed ${t.cadence.toLowerCase()} · ${fmt(t.start)} to ${fmt(st.end)} · ${st.count} of ${st.total} reviews ticked`}</p></div>
         ${act ? `<span class="btn sm primary">${act}</span>` : ic('arrow')}</div>${t.stage === 'In progress' ? `<div style="margin-top:16px">${ticks(t, st)}</div>` : ''}</a>`;
   }
   function trackedSection(emp) {
     const list = S.tracked.filter(t => t.emp === emp);
     const live = list.filter(t => t.stage !== 'Closed out'), done = list.filter(t => t.stage === 'Closed out');
-    return `<section class="section"><div class="head-row" style="margin-bottom:20px"><div><h2>Needs in progress.</h2><p class="lede">From documented plans. ${is('employee') ? 'Log each review once it has happened, even if you met offline, then close the need out.' : 'Reviews are logged by the employee; close-outs come to the line manager.'}</p></div></div>
+    return `<section class="section"><div class="head-row" style="margin-bottom:20px"><div><h2>Needs in progress.</h2><p class="lede">From documented plans. ${is('employee') ? 'Tick each review once it has happened, even if you met offline, then close the need out.' : 'HR sets each duration, the line manager and Pillar Lead approve it, then the employee ticks off reviews.'}</p></div></div>
       ${live.length ? live.map(trackedCard).join('') : '<div class="empty">No needs in progress.</div>'}
       ${done.length ? `<details style="margin-top:16px"><summary class="overline" style="cursor:pointer">Closed out (${done.length})</summary><div style="margin-top:12px">${done.map(trackedCard).join('')}</div></details>` : ''}</section>`;
   }
@@ -823,34 +847,85 @@
     const t = S.tracked.find(x => x.id === id);
     if (!t || !canSeeNeed(t)) return denied(is('employee') ? 'You can only see your own development needs.' : 'This need is outside your team or pillar.');
     const st = trackState(t), own = is('employee'), co = t.closeout, p = P(t.emp), word = CADENCE[t.cadence].word;
+    const head = `<div class="head-row"><div>${crumbs(own ? [['#/idp/e1', 'Development plan'], [null, t.title]] : [['#/needs', 'Needs tracker'], [null, p.name + ': ' + t.title]])}
+        <span class="overline">${esc(t.type)} need · ${esc(t.plan)} plan${own ? '' : ' · ' + esc(p.name)}</span><h1>${esc(t.title)}.</h1></div>${stageBadgeT(t)}</div>`;
     const specs = `<dl class="specs" style="margin-top:32px"><div><dt>Why it is needed</dt><dd>${esc(t.description)}</dd></div>
       ${t.type === 'Developmental' ? `<div><dt>Business or role function</dt><dd>${esc(t.function)}</dd></div><div><dt>Expected result</dt><dd>${esc(t.expected)}</dd></div><div><dt>Intervention and measure</dt><dd>${esc(t.intervention)}. ${esc(t.measure)}</dd></div>`
-        : `<div><dt>Duration</dt><dd>${monthsTxt(t.duration)}</dd></div><div><dt>Review cadence</dt><dd>${esc(t.cadence)}</dd></div><div><dt>Plan</dt><dd>${esc(t.plan)}</dd></div>`}</dl>`;
-    const reviewBtn = own && t.stage === 'In progress' && st.open.length
-      ? `<button class="btn ${st.current && !st.logged.has(st.current.i) ? 'primary' : ''}" data-act="logReview" data-id="${t.id}">${st.current && !st.logged.has(st.current.i) ? `Log this ${word}'s review` : 'Log a missed review'}</button>` : '';
-    const reviews = `<section class="section"><div class="head-row" style="margin-bottom:20px"><div><h2>Reviews.</h2><p class="lede">${st.total} ${t.cadence.toLowerCase()} reviews over ${monthsTxt(t.duration)}. Conversations can happen offline; ${own ? 'you' : first(t.emp)} tick${own ? '' : 's'} each one off here.</p></div>${reviewBtn}</div>
-      ${ticks(t, st)}
-      ${st.missed.length && t.stage === 'In progress' ? `<div class="alert warning" style="margin-top:16px">${ic('alert')}<div><b>${st.missed.length} review${st.missed.length > 1 ? 's' : ''} not logged:</b> ${st.missed.map(x => periodLabel(t, x)).join(', ')}.</div></div>` : ''}
-      ${t.reviews.length ? `<ol class="tl" style="margin-top:24px">${t.reviews.slice().sort((a, b) => b.p - a.p).map((r, i) => `<li class="${i === 0 ? 'key' : ''}"><div class="when">${esc(periodLabel(t, st.ps[r.p]))}</div><div class="t">Review held ${fmt(r.date)}${r.late ? ' · logged late' : ''}</div>${r.note ? `<p>${esc(r.note)}</p>` : ''}</li>`).join('')}</ol>` : ''}</section>`;
-    return `<div class="head-row"><div>${crumbs(own ? [['#/idp/e1', 'Development plan'], [null, t.title]] : [['#/needs', 'Needs tracker'], [null, p.name + ': ' + t.title]])}
-        <span class="overline">${esc(t.type)} need · ${esc(t.plan)} plan${own ? '' : ' · ' + esc(p.name)}</span><h1>${esc(t.title)}.</h1></div>${stageBadgeT(t)}</div>
-      <section class="hero"><div><span class="overline">Duration and review cadence</span><h1 style="font-size:22px;line-height:30px">${monthsTxt(t.duration)}, reviewed ${t.cadence.toLowerCase()}.</h1>
-          <p>${fmt(t.start)} to ${fmt(st.end)}. The clock started when HR documented the plan.</p></div>
-        <div class="hero-stats"><div><b>${st.count} of ${st.total}</b><span>Reviews logged</span></div><div><b>${st.ended ? 'Ended' : st.daysLeft}</b><span>${st.ended ? fmt(st.end) : 'Days left'}</span></div><div><b>${st.missed.length}</b><span>Not logged</span></div></div></section>
-      ${specs}${reviews}
+        : `<div><dt>Review cadence</dt><dd>${esc(t.cadence)}</dd></div><div><dt>Plan</dt><dd>${esc(t.plan)}</dd></div>`}</dl>`;
+    if (inSetup(t)) return head + `<section class="hero"><div><span class="overline">Duration</span><h1 style="font-size:22px;line-height:30px">${t.duration ? monthsTxt(t.duration) + ', awaiting approval.' : 'Not set yet.'}</h1>
+          <p>Reviewed ${t.cadence.toLowerCase()}. ${own ? 'HR sets the duration and your line manager and Pillar Lead approve it. Your review ticks appear here once it is approved.' : 'HR sets the duration, the line manager approves it, then the Pillar Lead. The clock and the review ticks start on the Pillar Lead\'s approval.'}</p></div>
+        <div class="hero-stats"><div><b>${t.duration ? st.total : '—'}</b><span>Reviews to tick</span></div></div></section>${specs}
+      ${own ? '' : `<section class="section"><div class="head-row" style="margin-bottom:20px"><div><h2>Duration.</h2><p class="lede">Set by HR, approved by the line manager and the Pillar Lead.</p></div></div>${setupView(t, st)}</section>`}`;
+    const pendingTick = own && t.stage === 'In progress' && st.open.length;
+    const reviews = `<section class="section"><div class="head-row" style="margin-bottom:20px"><div><h2>Reviews.</h2><p class="lede">${st.total} ${t.cadence.toLowerCase()} reviews over ${durTxt(t)}. Conversations can happen offline; ${own ? 'you tick' : first(t.emp) + ' ticks'} each one off once it has happened.${pendingTick ? ' Click a review to tick it.' : ''}</p></div></div>
+      ${ticks(t, st, true)}
+      ${st.missed.length && t.stage === 'In progress' ? `<div class="alert warning" style="margin-top:16px">${ic('alert')}<div><b>${st.missed.length} review${st.missed.length > 1 ? 's' : ''} not ticked:</b> ${st.missed.map(x => periodLabel(t, x)).join(', ')}.${own ? ' You can still tick them if they were held.' : ''}</div></div>` : ''}</section>`;
+    const ext = !own && (t.stage === 'In progress' || t.ext || (t.extensions || []).length) ? `<section class="section"><div class="head-row" style="margin-bottom:20px"><div><h2>Extension.</h2><p class="lede">The line manager requests it, the Pillar Lead approves it, then HR extends the duration.</p></div></div>${extView(t, st)}</section>` : '';
+    return head + `
+      <section class="hero"><div><span class="overline">Duration and review cadence</span><h1 style="font-size:22px;line-height:30px">${durTxt(t)}, reviewed ${t.cadence.toLowerCase()}.</h1>
+          <p>${fmt(t.start)} to ${fmt(st.end)}. ${t.setup && t.setup.pl ? `The clock started when the Pillar Lead approved the duration.` : 'The clock started when the duration was approved.'}${own && extMonths(t) ? ` HR extended it by ${monthsTxt(extMonths(t))}.` : ''}</p></div>
+        <div class="hero-stats"><div><b>${st.count} of ${st.total}</b><span>Reviews ticked</span></div><div><b>${st.ended ? 'Ended' : st.daysLeft}</b><span>${st.ended ? fmt(st.end) : 'Days left'}</span></div><div><b>${st.missed.length}</b><span>Not ticked</span></div></div></section>
+      ${specs}${reviews}${ext}
       <section class="section"><div class="head-row" style="margin-bottom:20px"><div><h2>Close-out.</h2><p class="lede">${own ? (t.closeout ? 'Where your close-out is.' : 'When you have finished, attach the evidence, confirm your reviews and say how you will use it.') : 'Employee, then line manager after a one-month observation, then Pillar Lead, then HR.'}</p></div></div>${closeoutView(t, st)}</section>`;
+  }
+  function setupView(t) {
+    const s = t.setup || {}, lmName = P(P(t.emp).manager).name, plName = P('pl1').pillar === P(t.emp).pillar ? P('pl1').name : 'Pillar Lead';
+    let html = '';
+    if (s.returned && t.stage === 'Duration to set') html += `<div class="alert warning">${ic('chat')}<div><b>${esc(P(s.returned.by).name)} asked HR to change the duration (${fmt(s.returned.date)}):</b> ${esc(s.returned.note)}</div></div>`;
+    // Step 1: HR sets it.
+    if (s.hr && t.stage !== 'Duration to set') html += `<div class="card"><span class="overline">Step 1 · HR · ${fmt(s.hr.date)}</span><h3 style="margin-top:4px">${monthsTxt(s.hr.duration)}, reviewed ${t.cadence.toLowerCase()}.</h3><p class="muted" style="font-size:14px;margin:4px 0 0">${reviewsNeeded(s.hr.duration, t.cadence)} reviews to tick.</p></div>`;
+    else if (is('hr')) html += `<form class="card" data-form="setDuration" data-id="${t.id}" style="background:var(--surface-subtle)"><span class="overline">Step 1 · set the duration</span>
+        <label class="field" style="margin-top:12px"><span>Duration</span><small>Time given to resolve the need. The line manager set a ${t.cadence.toLowerCase()} review cadence.</small><select name="duration">${DURATIONS.map(d => `<option value="${d}" ${d === (t.duration || 6) ? 'selected' : ''}>${monthsTxt(d)}</option>`).join('')}</select></label>
+        <p id="dur-reviews" class="muted" style="font-size:14px;margin:-8px 0 16px">That is ${reviewsNeeded(t.duration || 6, t.cadence)} ${t.cadence.toLowerCase()} reviews for ${esc(first(t.emp))} to tick.</p>
+        <p id="dur-err" role="alert" style="color:var(--danger);font-size:14px;margin:0 0 12px"></p><button class="btn primary">Send to ${esc(lmName)} to approve</button></form>`;
+    else html += `<div class="empty">Waiting for HR to set the duration.</div>`;
+    // Steps 2 and 3: line manager, then Pillar Lead.
+    const approveCard = (step, who, done, mine, waitTxt) => done ? `<div class="card"><span class="overline">Step ${step} · ${esc(P(done.by).name)} · ${fmt(done.date)}</span><ul class="list" style="margin-top:8px">${checkRow(true, 'Approved the duration')}</ul></div>`
+      : mine ? `<div class="card" style="background:var(--surface-subtle)"><span class="overline">Step ${step} · your approval</span><h3 style="margin-top:4px">Approve ${monthsTxt(t.duration)} for this need?</h3>
+          <p class="muted" style="font-size:14px;margin:4px 0 16px">${step === 2 ? 'It then goes to the Pillar Lead.' : `Once you approve, the clock starts today and ${esc(first(t.emp))} can start ticking off reviews.`}</p>
+          <div class="btn-row"><button class="btn" data-act="returnDuration" data-id="${t.id}">Ask HR to change it</button><button class="btn primary" data-act="approveDuration" data-id="${t.id}">${step === 2 ? 'Approve and send to the Pillar Lead' : 'Approve and start'}</button></div></div>`
+      : `<div class="empty">${waitTxt}</div>`;
+    if (t.stage !== 'Duration to set') {
+      html += approveCard(2, lmName, s.lm, is('manager') && t.stage === 'Duration with line manager', `Waiting for ${esc(lmName)} to approve.`);
+      if (s.lm) html += approveCard(3, plName, s.pl, is('pillarLead') && t.stage === 'Duration with Pillar Lead', `Waiting for ${esc(plName)} to approve.`);
+    }
+    return html;
+  }
+  function extView(t, st) {
+    const e = t.ext, past = t.extensions || [];
+    let html = past.map(x => `<div class="card"><span class="overline">${fmt(x.date)} · requested by ${esc(P(x.by).name)}</span>
+        <div class="badge-row" style="margin-top:8px">${x.hr ? badge(`Extended by ${monthsTxt(x.hr.months)} on ${short(x.hr.date)}`, 'success', 'check') : badge(`Declined by ${x.declined.role}`, 'danger', 'x')}</div>
+        <div class="quote"><span class="overline">Reason</span>${esc(x.reason)}</div>${x.declined && x.declined.note ? `<div class="quote"><span class="overline">Why it was declined</span>${esc(x.declined.note)}</div>` : ''}</div>`).join('');
+    if (e) {
+      html += `<div class="card"><span class="overline">Request · ${esc(P(e.by).name)} · ${fmt(e.date)}</span><h3 style="margin-top:4px">${monthsTxt(e.months)} more, to ${fmt(addD(addM(t.start, t.duration + e.months), -1))}.</h3><div class="quote"><span class="overline">Reason</span>${esc(e.reason)}</div></div>`;
+      if (e.pl) html += `<div class="card"><span class="overline">Pillar Lead · ${esc(P(e.pl.by).name)} · ${fmt(e.pl.date)}</span><ul class="list" style="margin-top:8px">${checkRow(true, 'Approved the request')}</ul>${e.pl.comment ? `<div class="quote">${esc(e.pl.comment)}</div>` : ''}</div>`;
+      if (e.stage === 'With Pillar Lead') html += is('pillarLead') ? `<form class="card" data-form="plExt" data-id="${t.id}" style="background:var(--surface-subtle)"><span class="overline">Your decision</span>
+          <div class="field" style="margin-top:12px"><span>Decision</span><div class="seg"><label><input type="radio" name="decision" value="Approve" required><span>Approve and send to HR</span></label><label><input type="radio" name="decision" value="Decline"><span>Decline</span></label></div></div>
+          <label class="field"><span>Comment</span><small>Required if you decline.</small><textarea name="comment"></textarea></label><p id="ext-err" role="alert" style="color:var(--danger);font-size:14px;margin:0 0 12px"></p><button class="btn primary">Confirm</button></form>`
+        : `<div class="empty">With the Pillar Lead to approve.</div>`;
+      if (e.stage === 'With HR') html += is('hr') ? `<form class="card" data-form="hrExt" data-id="${t.id}" style="background:var(--surface-subtle)"><span class="overline">HR · extend the duration</span>
+          <div class="field" style="margin-top:12px"><span>Decision</span><div class="seg"><label><input type="radio" name="decision" value="Extend" required checked><span>Extend</span></label><label><input type="radio" name="decision" value="Decline"><span>Decline</span></label></div></div>
+          <label class="field"><span>Extend by</span><select name="months">${[1, 2, 3, 6].map(m => `<option value="${m}" ${m === e.months ? 'selected' : ''}>${monthsTxt(m)}</option>`).join('')}</select></label>
+          <label class="field"><span>Note</span><small>Required if you decline.</small><textarea name="note"></textarea></label>
+          <p class="muted" style="font-size:14px;margin:0 0 16px">${esc(first(t.emp))} sees the new end date and the extra reviews, not the request or the comments.</p><p id="ext-err" role="alert" style="color:var(--danger);font-size:14px;margin:0 0 12px"></p><button class="btn primary">Confirm</button></form>`
+        : `<div class="empty">With HR to extend.</div>`;
+    } else if (t.stage === 'In progress') {
+      html += is('manager') ? `<div class="card" style="background:var(--surface-subtle)"><h3>${st.ended ? `The duration ended on ${fmt(st.end)}.` : `${st.daysLeft} days left.`}</h3><p class="muted" style="font-size:14px;margin:4px 0 16px">${st.ended ? 'It has not been closed out. ' : ''}If ${esc(first(t.emp))} needs more time, request an extension. The Pillar Lead approves it and HR extends it.</p><button class="btn ${st.ended ? 'primary' : ''}" data-act="requestExt" data-id="${t.id}">Request an extension</button></div>`
+        : !past.length ? `<div class="empty">No extension requested.${st.ended ? ' The duration has ended; the line manager can request one.' : ''}</div>` : '';
+    }
+    return html;
   }
   const checkRow = (ok, text) => `<li><span class="ico ${ok ? 'ok' : 'bad'}">${ic(ok ? 'check' : 'x')}</span><span class="grow"><span class="t">${esc(text)}</span></span></li>`;
   function closeoutView(t, st) {
     const own = is('employee'), co = t.closeout, word = CADENCE[t.cadence].word;
     if (!co) {
       if (own) return st.canClose
-        ? `<div class="card" style="background:var(--surface-subtle)"><h3>Ready to close out.</h3><p class="muted" style="font-size:14px;margin:4px 0 16px">${st.count} of ${st.total} reviews logged${st.ended ? ' and the duration has ended' : ''}.</p><button class="btn primary" data-act="closeOut" data-id="${t.id}">Close out this need</button></div>`
-        : `<div class="empty">${ic('lock', 'sm')} Close-out opens when all ${st.total} reviews are logged, or when the duration ends on ${fmt(st.end)}.</div>`;
-      return `<div class="empty">${esc(first(t.emp))} has not closed this out yet. It opens when all ${st.total} reviews are logged, or on ${fmt(st.end)}.</div>`;
+        ? `<div class="card" style="background:var(--surface-subtle)"><h3>Ready to close out.</h3><p class="muted" style="font-size:14px;margin:4px 0 16px">${st.count} of ${st.total} reviews ticked${st.ended ? ' and the duration has ended' : ''}. Hold your close-out 1:1 with ${esc(first(P(t.emp).manager))} first.</p><button class="btn primary" data-act="closeOut" data-id="${t.id}">Close out this need</button></div>`
+        : `<div class="empty">${ic('lock', 'sm')} Close-out opens when all ${st.total} reviews are ticked, or when the duration ends on ${fmt(st.end)}.</div>`;
+      return `<div class="empty">${esc(first(t.emp))} has not closed this out yet. It opens when all ${st.total} reviews are ticked, or on ${fmt(st.end)}.</div>`;
     }
     const empCard = `<div class="card"><span class="overline">Step 1 · ${esc(P(t.emp).name)} · submitted ${fmt(co.submitted)}</span>
-      <ul class="list" style="margin-top:8px">${checkRow(true, 'Evidence attached: ' + co.evidence)}${checkRow(co.allReviews, `Confirmed all ${st.total} ${t.cadence.toLowerCase()} reviews were held (${st.count} logged)`)}</ul>
+      <ul class="list" style="margin-top:8px">${checkRow(true, 'Evidence attached: ' + co.evidence)}${checkRow(co.allReviews, `Confirmed all ${st.total} ${t.cadence.toLowerCase()} reviews were held (${st.count} ticked)`)}</ul>
       <div class="quote"><span class="overline">Implementation · how ${own ? 'you intend' : 'they intend'} to use this in the firm</span>${esc(co.implementation)}</div></div>`;
     if (own) {
       // The employee sees only where it is, never the reviewers' comments or HR's reasons.
@@ -903,21 +978,21 @@
     if (is('employee')) return viewIdp('e1');
     const f = ui.needFilter || '';
     const all = S.tracked.filter(canSeeNeed);
-    const list = all.filter(t => !f || t.stage === f || (f === 'Observation' && t.stage === 'With line manager' && !obsOver(t)))
-      .sort((a, b) => (needAction(b) ? 1 : 0) - (needAction(a) ? 1 : 0) || needEnd(a).localeCompare(needEnd(b)));
+    const list = all.filter(t => !f || t.stage === f || (f === 'Observation' && t.stage === 'With line manager' && !obsOver(t)) || (f === 'Extension requested' && t.ext))
+      .sort((a, b) => (needAction(b) ? 1 : 0) - (needAction(a) ? 1 : 0) || (needEnd(a) || '9').localeCompare(needEnd(b) || '9'));
     const count = fn => all.filter(fn).length;
     const rows = list.map(t => { const st = trackState(t), act = needAction(t);
       return `<tr class="link" data-href="#/need/${t.id}"><td><div class="t">${esc(P(t.emp).name)}</div><div class="s">${esc(P(t.emp).pillar)}</div></td>
         <td><div class="t">${esc(t.title)}</div><div class="s">${esc(t.type)}${t.intervention ? ' · ' + esc(t.intervention) : ''}</div></td>
-        <td class="num">${monthsTxt(t.duration)}<div class="s">${esc(t.cadence)}</div></td><td class="num">${fmt(st.end)}</td>
-        <td class="num">${st.count} of ${st.total}${st.missed.length && t.stage === 'In progress' ? `<div class="s" style="color:var(--danger)">${st.missed.length} not logged</div>` : ''}</td>
+        <td class="num">${t.duration ? monthsTxt(t.duration) : 'Not set'}${t.ext ? '<div class="s" style="color:var(--warning)">Extension requested</div>' : ''}<div class="s">${esc(t.cadence)}</div></td><td class="num">${fmt(st.end) || '—'}</td>
+        <td class="num">${t.start ? `${st.count} of ${st.total}` : '—'}${st.missed.length && t.stage === 'In progress' ? `<div class="s" style="color:var(--danger)">${st.missed.length} not ticked</div>` : ''}</td>
         <td>${stageBadgeT(t)}</td><td>${act ? `<span class="btn sm primary">${act}</span>` : ''}</td></tr>`; }).join('');
-    const stages = ['In progress', 'Observation', 'With line manager', 'With Pillar Lead', 'With HR', 'HR follow-up', 'Closed out'];
+    const stages = [...SETUP, 'In progress', 'Extension requested', 'Observation', 'With line manager', 'With Pillar Lead', 'With HR', 'HR follow-up', 'Closed out'];
     return `<div class="head-row"><div>${crumbs([['#/home', 'Home'], [null, 'Needs tracker']])}<h1>${is('pillarLead') ? 'Close-outs.' : 'Needs tracker.'}</h1>
-        <p class="lede">Every documented need: its duration, its reviews and where its close-out is.</p></div>
+        <p class="lede">Every documented need: its duration and approvals, its reviews, any extension and where its close-out is.</p></div>
         <label class="field" style="margin:0;min-width:220px"><span class="sr">Stage</span><select id="f-need"><option value="">All stages</option>${stages.map(s => `<option ${f === s ? 'selected' : ''}>${s}</option>`).join('')}</select></label></div>
       <section class="hero" style="margin-bottom:32px"><div><span class="overline">Phase 4 · tracking</span><h1 style="font-size:22px;line-height:30px">${count(t => needAction(t))} waiting for you.</h1></div>
-        <div class="hero-stats"><div><b>${count(t => t.stage === 'In progress')}</b><span>In progress</span></div><div><b>${count(t => t.stage === 'With line manager' && !obsOver(t))}</b><span>In observation</span></div>
+        <div class="hero-stats"><div><b>${count(inSetup)}</b><span>Duration being agreed</span></div><div><b>${count(t => t.stage === 'In progress')}</b><span>In progress</span></div><div><b>${count(t => t.stage === 'With line manager' && !obsOver(t))}</b><span>In observation</span></div>
           <div><b>${count(t => ['With Pillar Lead', 'With HR'].includes(t.stage) || (t.stage === 'With line manager' && obsOver(t)))}</b><span>Close-outs in review</span></div><div><b>${count(t => t.stage === 'Closed out')}</b><span>Closed out</span></div></div></section>
       <div class="table-wrap"><table><thead><tr><th>Person</th><th>Need</th><th>Duration</th><th>Ends</th><th>Reviews</th><th>Stage</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="7" class="muted">Nothing at this stage.</td></tr>'}</tbody></table></div>`;
   }
@@ -925,28 +1000,32 @@
   function viewPlanning() {
     if (!is('hr')) return denied('Development planning is for People Operations.');
     const live = S.tracked.filter(t => t.stage === 'In progress');
-    const upcoming = Object.entries(S.idp).filter(([, x]) => ['With HR', 'Tentative'].includes(x.status)).flatMap(([e, x]) => x.needs.filter(n => n.duration).map(n => ({ e, n, status: x.status })));
+    const upcoming = Object.entries(S.idp).filter(([, x]) => ['With HR', 'Tentative'].includes(x.status)).flatMap(([e, x]) => x.needs.filter(n => n.cadence).map(n => ({ e, n, status: x.status })));
+    const setup = S.tracked.filter(inSetup), exts = S.tracked.filter(t => t.ext);
     const q = s => { const d = d8(s); return `Q${Math.floor(d.getUTCMonth() / 3) + 1} ${d.getUTCFullYear()}`; };
     const byQ = {}; live.forEach(t => { const k = q(needEnd(t)); (byQ[k] = byQ[k] || []).push(t); });
     const qKeys = Object.keys(byQ).sort((a, b) => a.slice(3).localeCompare(b.slice(3)) || a.localeCompare(b));
-    const byI = {}; S.tracked.filter(t => t.stage !== 'Closed out').forEach(t => { const k = t.intervention || 'Support'; (byI[k] = byI[k] || []).push(t); });
+    const byI = {}; S.tracked.filter(t => t.stage !== 'Closed out' && t.duration).forEach(t => { const k = t.intervention || 'Support'; (byI[k] = byI[k] || []).push(t); });
     let due = 0, held = 0; live.forEach(t => { const st = trackState(t); const past = st.ps.filter(p => p.end < S.today); due += past.length; held += past.filter(p => st.logged.has(p.i)).length; });
     const overdue = live.filter(t => trackState(t).ended);
-    return `<div class="head-row"><div>${crumbs([['#/home', 'Home'], [null, 'Development planning']])}<h1>Development planning.</h1><p class="lede">Durations and review cadences show HR what is running, what ends when and what is coming next.</p></div>
+    return `<div class="head-row"><div>${crumbs([['#/home', 'Home'], [null, 'Development planning']])}<h1>Development planning.</h1><p class="lede">The durations HR sets show what is running, what ends when and what is coming next.</p></div>
         <button class="btn" data-act="exportTracked">${ic('down', 'sm')}Download CSV</button></div>
-      <section class="hero"><div><span class="overline">Firmwide · ${fmt(S.today)}</span><h1 style="font-size:22px;line-height:30px">${live.length} needs in progress.</h1><p>${upcoming.length} more start once HR documents the plans waiting for a decision.</p></div>
+      <section class="hero"><div><span class="overline">Firmwide · ${fmt(S.today)}</span><h1 style="font-size:22px;line-height:30px">${live.length} needs in progress.</h1><p>${setup.length} more start once their durations are set and approved; ${upcoming.length} once HR documents the plans waiting for a decision.</p></div>
         <div class="hero-stats"><div><b>${live.filter(t => days(S.today, needEnd(t)) <= 90 && !trackState(t).ended).length}</b><span>End in the next 90 days</span></div>
-          <div><b>${overdue.length}</b><span>Ended, not closed out</span></div><div><b>${due ? Math.round(held / due * 100) : 100}%</b><span>Reviews held on schedule</span></div></div></section>
+          <div><b>${overdue.length}</b><span>Ended, not closed out</span></div><div><b>${exts.length}</b><span>Extensions requested</span></div><div><b>${due ? Math.round(held / due * 100) : 100}%</b><span>Reviews held on schedule</span></div></div></section>
       <div class="grid-2 section">
         <section><div class="head-row"><h2>When needs end.</h2></div><div class="table-wrap"><table><thead><tr><th>Quarter</th><th>Needs</th><th>Which</th></tr></thead><tbody>
           ${qKeys.map(k => `<tr><td class="t">${k}</td><td class="num">${byQ[k].length}</td><td>${byQ[k].map(t => `${esc(P(t.emp).name)}: ${esc(t.title)}`).join('<br>')}</td></tr>`).join('')}</tbody></table></div></section>
         <section><div class="head-row"><h2>By intervention.</h2></div><div class="table-wrap"><table><thead><tr><th>Intervention</th><th>Open needs</th><th>Average duration</th><th>Cadences</th></tr></thead><tbody>
           ${Object.entries(byI).map(([k, v]) => `<tr><td class="t">${esc(k)}</td><td class="num">${v.length}</td><td class="num">${(v.reduce((n, t) => n + t.duration, 0) / v.length).toFixed(1)} months</td><td>${[...new Set(v.map(t => t.cadence))].join(', ')}</td></tr>`).join('')}</tbody></table></div></section>
       </div>
-      <section class="section"><div class="head-row"><h2>Coming up.</h2><span class="muted" style="font-size:14px">Approved by Pillar Leads, waiting for HR</span></div>
-        <div class="table-wrap"><table><thead><tr><th>Person</th><th>Need</th><th>Duration</th><th>Cadence</th><th>Reviews</th></tr></thead><tbody>
-        ${upcoming.map(({ e, n }) => `<tr class="link" data-href="#/idp/${e}"><td class="t">${esc(P(e).name)}</td><td>${esc(n.title)}<div class="s">${esc(n.type)}${n.intervention ? ' · ' + esc(n.intervention) : ''}</div></td><td class="num">${monthsTxt(n.duration)}</td><td>${esc(n.cadence)}</td><td class="num">${reviewsNeeded(n.duration, n.cadence)}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Nothing waiting.</td></tr>'}</tbody></table></div></section>
-      ${overdue.length ? `<section class="section"><div class="head-row"><h2>Ended, not closed out.</h2></div><div class="list">${overdue.map(t => `<a href="#/need/${t.id}"><span class="ico warn">${ic('clock')}</span><span class="grow"><span class="t">${esc(P(t.emp).name)}: ${esc(t.title)}</span><br><span class="s">Ended ${fmt(needEnd(t))} · ${trackState(t).count} of ${trackState(t).total} reviews logged</span></span>${ic('arrow', 'sm')}</a>`).join('')}</div></section>` : ''}`;
+      <section class="section"><div class="head-row"><h2>Durations being agreed.</h2><span class="muted" style="font-size:14px">HR sets, line manager and Pillar Lead approve</span></div>
+        <div class="table-wrap"><table><thead><tr><th>Person</th><th>Need</th><th>Duration</th><th>Cadence</th><th>Stage</th></tr></thead><tbody>
+        ${setup.map(t => `<tr class="link" data-href="#/need/${t.id}"><td class="t">${esc(P(t.emp).name)}</td><td>${esc(t.title)}<div class="s">${esc(t.type)}${t.intervention ? ' · ' + esc(t.intervention) : ''}</div></td><td class="num">${t.duration ? monthsTxt(t.duration) : 'Not set'}</td><td>${esc(t.cadence)}</td><td>${stageBadgeT(t)}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Nothing waiting.</td></tr>'}</tbody></table></div></section>
+      <section class="section"><div class="head-row"><h2>Coming up.</h2><span class="muted" style="font-size:14px">Approved by Pillar Leads, waiting for HR to document</span></div>
+        <div class="table-wrap"><table><thead><tr><th>Person</th><th>Need</th><th>Cadence</th></tr></thead><tbody>
+        ${upcoming.map(({ e, n }) => `<tr class="link" data-href="#/idp/${e}"><td class="t">${esc(P(e).name)}</td><td>${esc(n.title)}<div class="s">${esc(n.type)}${n.intervention ? ' · ' + esc(n.intervention) : ''}</div></td><td>${esc(n.cadence)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">Nothing waiting.</td></tr>'}</tbody></table></div></section>
+      ${overdue.length ? `<section class="section"><div class="head-row"><h2>Ended, not closed out.</h2></div><div class="list">${overdue.map(t => `<a href="#/need/${t.id}"><span class="ico warn">${ic('clock')}</span><span class="grow"><span class="t">${esc(P(t.emp).name)}: ${esc(t.title)}</span><br><span class="s">Ended ${fmt(needEnd(t))} · ${trackState(t).count} of ${trackState(t).total} reviews ticked${t.ext ? ' · extension requested' : ''}</span></span>${ic('arrow', 'sm')}</a>`).join('')}</div></section>` : ''}`;
   }
 
   /* ---------- views: notifications, settings, audit ---------- */
@@ -1000,9 +1079,7 @@
       <div id="need-main" ${t === 'Not applicable' ? 'hidden' : ''}>
         <label class="field"><span>Need</span><input name="title" value="${esc(n.title)}" placeholder="e.g. Advanced Excel and financial modelling"></label>
         <label class="field"><span>Why it is needed</span><small>A short description.</small><textarea name="description">${esc(n.description)}</textarea></label>
-        <div class="field-row"><label class="field"><span>Duration</span><small>Time given to resolve the need, from when HR documents the plan.</small><select name="duration">${DURATIONS.map(d => `<option value="${d}" ${Number(n.duration || 6) === d ? 'selected' : ''}>${monthsTxt(d)}</option>`).join('')}</select></label>
-          <label class="field"><span>Review cadence</span><small>How often it is reviewed with the line manager.</small><select name="cadence">${Object.keys(CADENCE).map(c => `<option ${(n.cadence || 'Monthly') === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label></div>
-        <p id="need-reviews" class="muted" style="font-size:14px;margin:-8px 0 20px">That is ${reviewsNeeded(n.duration || 6, n.cadence || 'Monthly')} reviews the employee must log before closing it out.</p></div>
+        <label class="field"><span>Review cadence</span><small>How often it is reviewed with the line manager. HR sets the duration once the plan is documented.</small><select name="cadence">${Object.keys(CADENCE).map(c => `<option ${(n.cadence || 'Monthly') === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label></div>
       <div id="dev-fields" ${t === 'Developmental' ? '' : 'hidden'}>
         <div class="field-row"><label class="field"><span>Business or role function</span><input name="function" value="${esc(n.function)}" placeholder="e.g. Finance, Team Lead role"></label>
           <label class="field"><span>Type of intervention</span><select name="intervention">${INTERVENTIONS.map(o => `<option ${o === n.intervention ? 'selected' : ''}>${o}</option>`).join('')}</select></label></div>
@@ -1096,31 +1173,61 @@
       commit(next === 'complete' ? 'Appraisal finalised' : 'Submitted', next === 'complete' ? 'Funke and Tari have been notified.' : `Now ${STAGE[next].toLowerCase()}.`);
       window.scrollTo(0, 0);
     },
-    logReview(d) {
+    tickReview(d) {
+      const t = S.tracked.find(x => x.id === d.id), p = Number(d.p), per = periods(t)[p];
+      if (t.reviews.some(r => r.p === p)) {
+        t.reviews = t.reviews.filter(r => r.p !== p);
+        log(`Unticked the ${periodLabel(t, per)} review for "${t.title}"`, t.emp);
+        return commit('Review unticked', periodLabel(t, per));
+      }
+      t.reviews.push({ p, date: S.today, late: per.end < S.today });
+      log(`Ticked the ${periodLabel(t, per)} review for "${t.title}"`, t.emp);
+      const st = trackState(t);
+      commit('Review ticked', st.canClose ? 'All reviews ticked. You can close this need out.' : `${st.count} of ${st.total} ticked.`);
+    },
+    approveDuration(d) {
+      const t = S.tracked.find(x => x.id === d.id), nm = P(t.emp).name;
+      if (t.stage === 'Duration with line manager') {
+        t.setup.lm = { by: me(), date: S.today }; t.stage = 'Duration with Pillar Lead';
+        log(`Approved ${monthsTxt(t.duration)} for "${t.title}" (${nm})`);
+        notify('pillarLead', `Approve the duration for ${nm}'s need "${t.title}": ${monthsTxt(t.duration)}, reviewed ${t.cadence.toLowerCase()}.`, '#/need/' + t.id);
+        return commit('Duration approved', 'Sent to the Pillar Lead.');
+      }
+      t.setup.pl = { by: me(), date: S.today }; t.stage = 'In progress'; t.start = S.today; delete t.setup.returned;
+      log(`Approved ${monthsTxt(t.duration)} for "${t.title}" (${nm}); tracking started`);
+      if (t.emp === 'e1') notify('employee', `Your need "${t.title}" has started: ${monthsTxt(t.duration)}, reviewed ${t.cadence.toLowerCase()}. Tick each review once it has happened.`, '#/need/' + t.id);
+      notify(['manager', 'hr'], `The duration for ${nm}'s need "${t.title}" is approved. It runs to ${fmt(needEnd(t))}.`, '#/need/' + t.id);
+      commit('Duration approved', `Tracking starts today and runs to ${fmt(needEnd(t))}.`);
+    },
+    returnDuration(d) {
+      const t = S.tracked.find(x => x.id === d.id);
+      modal('Ask HR to change the duration.', `<p class="muted" style="margin:0 0 16px;font-size:14px">${esc(t.title)}. HR set ${monthsTxt(t.duration)}.</p><label class="field"><span>What should change?</span><textarea name="note" required placeholder="e.g. The course runs for nine months, not six."></textarea></label>`,
+        `${cancel}<button class="btn primary">Send to HR</button>`, { name: 'returnDuration', data: { id: t.id } });
+    },
+    requestExt(d) {
       const t = S.tracked.find(x => x.id === d.id), st = trackState(t);
-      const opts = st.open.slice().reverse();
-      modal('Log a review.', `<p class="muted" style="margin:0 0 16px;font-size:14px">${esc(t.title)}. Log it once the conversation has happened, even if it was offline.</p>
-        <label class="field"><span>Which review</span><select name="p">${opts.map(p => `<option value="${p.i}">${esc(periodLabel(t, p))}${p.end < S.today ? ' (missed, logging late)' : ''}</option>`).join('')}</select></label>
-        <label class="field"><span>Date it was held</span><input type="date" name="date" value="${S.today}" max="${S.today}" required></label>
-        <label class="field"><span>Note (optional)</span><textarea name="note" placeholder="What you covered or agreed"></textarea></label>`,
-        `${cancel}<button class="btn primary">Log review</button>`, { name: 'logReview', data: { id: t.id } });
+      modal('Request an extension.', `<p class="muted" style="margin:0 0 16px;font-size:14px">${esc(t.title)}. ${st.ended ? 'Ended' : 'Ends'} ${fmt(st.end)}. The Pillar Lead approves it, then HR extends it.</p>
+        <label class="field"><span>Extra time</span><select name="months">${[1, 2, 3, 6].map(m => `<option value="${m}">${monthsTxt(m)}</option>`).join('')}</select></label>
+        <label class="field"><span>Why is more time needed?</span><textarea name="reason" required></textarea></label>
+        <p class="muted" style="font-size:14px;margin:0">${esc(first(t.emp))} will not see this request.</p>`,
+        `${cancel}<button class="btn primary">Send to the Pillar Lead</button>`, { name: 'requestExt', data: { id: t.id } });
     },
     closeOut(d) {
       const t = S.tracked.find(x => x.id === d.id), st = trackState(t);
-      modal('Close out this need.', `<p class="muted" style="margin:0 0 20px;font-size:14px">${esc(t.title)}. Tari then observes how you use it for one month before passing it to the Pillar Lead and HR.</p>
+      modal('Close out this need.', `<p class="muted" style="margin:0 0 20px;font-size:14px">${esc(t.title)}. Submit this after your close-out 1:1 with Tari. Tari then observes how you use it for one month before passing it to the Pillar Lead and HR.</p>
         <div class="field"><span>1. Evidence</span><small>A certificate, a link or a document showing this was done.</small>
           <div class="seg" style="margin-bottom:8px"><label><input type="radio" name="kind" value="File" checked><span>File</span></label><label><input type="radio" name="kind" value="Link"><span>Link</span></label></div>
           <input name="evidence" required placeholder="Choose a file or paste a link"></div>
         <div class="field"><span>2. Reviews</span>
           <label class="check" style="padding-top:0"><input type="checkbox" name="allReviews" required><span>I confirm all ${st.total} ${t.cadence.toLowerCase()} reviews for this need were held.</span></label>
-          ${st.count < st.total ? `<small style="color:var(--warning)">Only ${st.count} of ${st.total} are logged here. Log the missing ones first, or explain them in your implementation note.</small>` : `<small>${st.count} of ${st.total} logged.</small>`}</div>
+          ${st.count < st.total ? `<small style="color:var(--warning)">Only ${st.count} of ${st.total} are ticked here. Tick the missing ones first if they were held.</small>` : `<small>${st.count} of ${st.total} ticked.</small>`}</div>
         <label class="field"><span>3. Implementation</span><small>How do you intend to utilise these skills in the firm?</small><textarea name="implementation" required style="min-height:120px"></textarea></label>`,
         `${cancel}<button class="btn primary">Submit to line manager</button>`, { name: 'closeOut', data: { id: t.id } });
     },
     skipObs(d) { const t = S.tracked.find(x => x.id === d.id); t.closeout.obsSkipped = true; commit('Observation month skipped', 'Demo only. In the product the line manager waits the full month.'); },
     exportTracked() {
-      const head = ['Employee', 'Pillar', 'Line manager', 'Plan', 'Need type', 'Need', 'Intervention', 'Duration (months)', 'Review cadence', 'Start', 'End', 'Reviews required', 'Reviews logged', 'Stage'];
-      const rows = S.tracked.map(t => { const st = trackState(t), p = P(t.emp); return [p.name, p.pillar, P(p.manager).name, t.plan, t.type, t.title, t.intervention || '', t.duration, t.cadence, fmt(t.start), fmt(st.end), st.total, st.count, t.stage]; });
+      const head = ['Employee', 'Pillar', 'Line manager', 'Plan', 'Need type', 'Need', 'Intervention', 'Duration (months)', 'Extended by (months)', 'Review cadence', 'Start', 'End', 'Reviews required', 'Reviews ticked', 'Stage'];
+      const rows = S.tracked.map(t => { const st = trackState(t), p = P(t.emp); return [p.name, p.pillar, P(p.manager).name, t.plan, t.type, t.title, t.intervention || '', t.duration || '', extMonths(t) || '', t.cadence, fmt(t.start), fmt(st.end), st.total, st.count, t.stage]; });
       download('development-needs-tracking.csv', toCSV([['Development needs tracking · firmwide'], [`Exported ${fmt(S.today)} by ${P(me()).name} from pcl. One`], [], head, ...rows]), 'text/csv');
       log('Downloaded development needs tracking (CSV)'); save(); ui.toast = { msg: 'Download started', sub: rows.length + ' needs' }; renderToast();
     },
@@ -1166,8 +1273,8 @@
     exportIdp(d) {
       const f = ui.idpFilter;
       const ids = idpScope().filter(e => (!f.pillar || P(e).pillar === f.pillar) && (!f.status || S.idp[e].status === f.status));
-      const head = ['Employee', 'Grade', 'Pillar', 'Line manager', 'Status', 'Need type', 'Need', 'Duration (months)', 'Review cadence', 'Description', 'Business or role function', 'Expected result', 'Intervention', 'How it will be measured'];
-      const rows = ids.flatMap(e => { const x = S.idp[e], p = P(e); return (x.needs.length ? x.needs : [{}]).map(n => [p.name, p.grade, p.pillar, P(p.manager).name, x.status, n.type || '', n.title || '', n.duration || '', n.cadence || '', n.description || '', n.function || '', n.expected || '', n.intervention || '', n.measure || '']); });
+      const head = ['Employee', 'Grade', 'Pillar', 'Line manager', 'Status', 'Need type', 'Need', 'Review cadence', 'Description', 'Business or role function', 'Expected result', 'Intervention', 'How it will be measured'];
+      const rows = ids.flatMap(e => { const x = S.idp[e], p = P(e); return (x.needs.length ? x.needs : [{}]).map(n => [p.name, p.grade, p.pillar, P(p.manager).name, x.status, n.type || '', n.title || '', n.cadence || '', n.description || '', n.function || '', n.expected || '', n.intervention || '', n.measure || '']); });
       const meta = [[`Development plans · ${S.cycle.name}`], [`Filters: ${f.pillar || 'All pillars'} · ${f.status || 'All statuses'}`], [`Exported ${fmt(S.today)} by ${P(me()).name} from pcl. One`], []];
       const name = `development-plans-${(f.pillar || 'firmwide').toLowerCase().replace(/[^a-z]+/g, '-')}`;
       if (d.fmt === 'csv') download(name + '.csv', toCSV(meta.concat([head], rows)), 'text/csv');
@@ -1271,8 +1378,7 @@
       const emp = f.dataset.emp, x = S.idp[emp], type = fd.get('type');
       const err = m => { document.getElementById('need-err').textContent = m; };
       const n = { id: f.dataset.id || uid('n'), type, title: (fd.get('title') || '').trim(), description: (fd.get('description') || '').trim() };
-      if (type !== 'Not applicable') Object.assign(n, { duration: Number(fd.get('duration')), cadence: fd.get('cadence') });
-      if (type !== 'Not applicable' && CADENCE[n.cadence].months > n.duration) return err('The review cadence is longer than the duration. Choose a shorter cadence or a longer duration.');
+      if (type !== 'Not applicable') n.cadence = fd.get('cadence');
       if (type === 'Developmental') Object.assign(n, { function: fd.get('function').trim(), expected: fd.get('expected').trim(), intervention: fd.get('intervention'), measure: fd.get('measure').trim() });
       if (type !== 'Not applicable' && (!n.title || !n.description)) return err('Add the need and why it is needed.');
       if (type === 'Developmental' && (!n.function || !n.expected || !n.measure)) return err('Developmental needs also need a function, an expected result and how it will be measured.');
@@ -1298,7 +1404,7 @@
       if (dec !== 'Document' && !note) { document.getElementById('hr-err').textContent = 'Add a note so the manager or Pillar Lead knows why.'; return; }
       const who = ['employee', 'manager', 'pillarLead'];
       if (dec === 'Document') { x.status = 'Documented'; x.documented = S.today; notify(who, `${P(emp).name}'s individual development plan has been documented with HR.`, '#/idp/' + emp);
-        x.needs.filter(n => n.type !== 'Not applicable').forEach(n => S.tracked.push(Object.assign({}, n, { id: uid('t'), emp, plan: S.cycle.name, start: S.today, stage: 'In progress', reviews: [] }))); }
+        x.needs.filter(n => n.type !== 'Not applicable').forEach(n => S.tracked.push(Object.assign({}, n, { id: uid('t'), emp, plan: S.cycle.name, created: S.today, duration: null, start: null, stage: 'Duration to set', reviews: [], setup: {} }))); }
       if (dec === 'Tentative') { x.status = 'Tentative'; notify('manager', `HR has put ${P(emp).name}'s development plan in tentative: ${note}`, '#/idp/' + emp); }
       if (dec === 'Recommend') { x.status = 'Needs Changes'; x.hrNote = note; x.plNote = ''; notify('manager', `HR recommends a different approach for ${P(emp).name}: ${note}`, '#/idp/' + emp); }
       if (dec === 'Send back') { x.status = 'With Pillar Lead'; x.hrReturns++; x.hrReturnNote = note; notify('pillarLead', `HR sent back ${P(emp).name}'s development plan: ${note}`, '#/idp/' + emp); }
@@ -1307,13 +1413,56 @@
       log(`HR decision on ${P(emp).name}'s development plan: ${dec}`);
       ui.modal = null; renderModal(); commit('Decision recorded', `Status is now ${x.status}.`);
     },
-    logReview(fd, f) {
-      const t = S.tracked.find(x => x.id === f.dataset.id), p = Number(fd.get('p')), per = periods(t)[p];
-      t.reviews.push({ p, date: fd.get('date'), note: fd.get('note').trim(), late: per.end < S.today });
-      log(`Logged the ${periodLabel(t, per)} review for "${t.title}"`, t.emp);
-      notify('manager', `${P(t.emp).name} logged the ${periodLabel(t, per)} review for "${t.title}".`, '#/need/' + t.id);
-      ui.modal = null; renderModal(); const st = trackState(t);
-      commit('Review logged', st.canClose ? 'All reviews logged. You can close this need out.' : `${st.count} of ${st.total} logged.`);
+    setDuration(fd, f) {
+      const t = S.tracked.find(x => x.id === f.dataset.id), dur = Number(fd.get('duration'));
+      if ((CADENCE[t.cadence].months || 0) > dur) { document.getElementById('dur-err').textContent = `A ${t.cadence.toLowerCase()} cadence needs at least ${monthsTxt(CADENCE[t.cadence].months)}.`; return; }
+      t.duration = dur; t.setup.hr = { by: me(), date: S.today, duration: dur }; delete t.setup.lm; delete t.setup.pl; t.stage = 'Duration with line manager';
+      log(`Set ${monthsTxt(dur)} for "${t.title}" (${P(t.emp).name})`);
+      notify('manager', `HR set ${monthsTxt(dur)} for ${P(t.emp).name}'s need "${t.title}". Please approve it.`, '#/need/' + t.id);
+      commit('Duration set', `Sent to ${P(P(t.emp).manager).name} to approve.`);
+    },
+    returnDuration(fd, f) {
+      const t = S.tracked.find(x => x.id === f.dataset.id);
+      t.setup.returned = { by: me(), date: S.today, note: fd.get('note').trim() }; t.stage = 'Duration to set';
+      log(`Asked HR to change the duration for "${t.title}" (${P(t.emp).name})`);
+      notify('hr', `${P(me()).name} asked HR to change the duration for ${P(t.emp).name}'s need "${t.title}".`, '#/need/' + t.id);
+      ui.modal = null; renderModal(); commit('Sent back to HR');
+    },
+    requestExt(fd, f) {
+      const t = S.tracked.find(x => x.id === f.dataset.id);
+      t.ext = { months: Number(fd.get('months')), reason: fd.get('reason').trim(), by: me(), date: S.today, stage: 'With Pillar Lead' };
+      log(`Requested a ${monthsTxt(t.ext.months)} extension for "${t.title}" (${P(t.emp).name})`);
+      notify('pillarLead', `${P(me()).name} requested ${monthsTxt(t.ext.months)} more for ${P(t.emp).name}'s need "${t.title}".`, '#/need/' + t.id);
+      ui.modal = null; renderModal(); commit('Extension requested', 'Sent to the Pillar Lead.');
+    },
+    plExt(fd, f) {
+      const t = S.tracked.find(x => x.id === f.dataset.id), dec = fd.get('decision'), comment = fd.get('comment').trim();
+      if (dec === 'Decline' && !comment) { document.getElementById('ext-err').textContent = 'Add a comment so the line manager knows why.'; return; }
+      if (dec === 'Approve') {
+        t.ext.pl = { by: me(), date: S.today, comment }; t.ext.stage = 'With HR';
+        notify('hr', `Extend ${P(t.emp).name}'s need "${t.title}" by ${monthsTxt(t.ext.months)}? The Pillar Lead has approved it.`, '#/need/' + t.id);
+      } else {
+        (t.extensions = t.extensions || []).push(Object.assign({}, t.ext, { declined: { role: 'the Pillar Lead', by: me(), date: S.today, note: comment } })); t.ext = null;
+        notify('manager', `The Pillar Lead declined the extension for ${P(t.emp).name}'s need "${t.title}".`, '#/need/' + t.id);
+      }
+      log(`${dec === 'Approve' ? 'Approved' : 'Declined'} the extension request for "${t.title}" (${P(t.emp).name})`);
+      commit(dec === 'Approve' ? 'Sent to HR' : 'Extension declined');
+    },
+    hrExt(fd, f) {
+      const t = S.tracked.find(x => x.id === f.dataset.id), dec = fd.get('decision'), note = fd.get('note').trim(), months = Number(fd.get('months'));
+      if (dec === 'Decline' && !note) { document.getElementById('ext-err').textContent = 'Add a note so the line manager and Pillar Lead know why.'; return; }
+      const done = Object.assign({}, t.ext);
+      if (dec === 'Extend') {
+        done.hr = { by: me(), date: S.today, months }; t.duration += months;
+        if (t.emp === 'e1') notify('employee', `HR extended your need "${t.title}" to ${fmt(needEnd(t))}.`, '#/need/' + t.id);
+        notify(['manager', 'pillarLead'], `HR extended ${P(t.emp).name}'s need "${t.title}" by ${monthsTxt(months)}, to ${fmt(needEnd(t))}.`, '#/need/' + t.id);
+      } else {
+        done.declined = { role: 'HR', by: me(), date: S.today, note };
+        notify(['manager', 'pillarLead'], `HR declined the extension for ${P(t.emp).name}'s need "${t.title}".`, '#/need/' + t.id);
+      }
+      (t.extensions = t.extensions || []).push(done); t.ext = null;
+      log(`${dec === 'Extend' ? `Extended "${t.title}" by ${monthsTxt(months)}` : `Declined the extension for "${t.title}"`} (${P(t.emp).name})`);
+      commit(dec === 'Extend' ? 'Duration extended' : 'Extension declined', dec === 'Extend' ? `Now runs to ${fmt(needEnd(t))}.` : '');
     },
     closeOut(fd, f) {
       const t = S.tracked.find(x => x.id === f.dataset.id);
@@ -1424,9 +1573,9 @@
     if (t.id === 'f-pillar') { ui.idpFilter.pillar = t.value; render(); return; }
     if (t.id === 'f-status') { ui.idpFilter.status = t.value; render(); return; }
     if (t.id === 'f-need') { ui.needFilter = t.value; render(); return; }
-    if ((t.name === 'duration' || t.name === 'cadence') && t.closest('form[data-form="need"]')) {
-      const f = t.closest('form'), n = reviewsNeeded(f.duration.value, f.cadence.value);
-      document.getElementById('need-reviews').textContent = CADENCE[f.cadence.value].months > Number(f.duration.value) ? 'The cadence is longer than the duration.' : `That is ${n} reviews the employee must log before closing it out.`;
+    if (t.name === 'duration' && t.closest('form[data-form="setDuration"]')) {
+      const tr = S.tracked.find(x => x.id === t.closest('form').dataset.id), n = reviewsNeeded(t.value, tr.cadence);
+      document.getElementById('dur-reviews').textContent = CADENCE[tr.cadence].months > Number(t.value) ? `A ${tr.cadence.toLowerCase()} cadence needs a longer duration.` : `That is ${n} ${tr.cadence.toLowerCase()} review${n === 1 ? '' : 's'} for ${first(tr.emp)} to tick.`;
       return;
     }
     if (t.classList.contains('act-status')) {
